@@ -1,0 +1,1504 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Memory Book · 後臺編輯端</title>
+<style>
+  :root{
+    --bg:#f3ede2;
+    --surface:#fbf9f5;
+    --surface-2:#f0e9dc;
+    --border:#dfd6c7;
+    --ink:#3a2f22;
+    --muted:#7b6d5d;
+    --accent:#b85d38;
+    --accent-hover:#9f4d2c;
+    --accent-soft:#f7e8e1;
+    --ok:#2f7d57;
+    --ok-soft:#e4f3eb;
+    --warn:#a96a1c;
+    --warn-soft:#fbf0dd;
+    --danger:#b53d3d;
+    --danger-soft:#fae8e8;
+    --radius:14px;
+    --shadow:0 8px 26px rgba(58,47,34,.07);
+  }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  html,body{ height:100%; }
+  body{
+    font-family:"Helvetica Neue","Arial","PingFang TC","Microsoft JhengHei",sans-serif;
+    background:var(--bg);
+    color:var(--ink);
+    display:flex; flex-direction:column;
+    overflow:hidden;
+  }
+
+  /* ===== 頂部工具列 ===== */
+  .header{
+    height:64px; flex-shrink:0;
+    background:var(--surface);
+    border-bottom:1px solid var(--border);
+    padding:0 24px;
+    display:flex; align-items:center; justify-content:space-between; gap:16px;
+    z-index:30;
+  }
+  .brand{ display:flex; align-items:center; gap:12px; min-width:0; }
+  .brand-logo{
+    width:36px; height:36px; border-radius:10px;
+    background:var(--ink); color:#fbf9f5;
+    display:flex; align-items:center; justify-content:center;
+    font-weight:700; font-size:17px; letter-spacing:.02em; flex-shrink:0;
+  }
+  .brand-text h1{ font-size:16px; font-weight:700; letter-spacing:.03em; line-height:1.2; }
+  .brand-text .sub{ font-size:12px; color:var(--muted); margin-top:2px; }
+
+  .mode-badge{
+    display:inline-flex; align-items:center; gap:6px;
+    padding:5px 11px; border-radius:999px;
+    font-size:12px; font-weight:600; white-space:nowrap;
+  }
+  .mode-badge .dot{ width:8px; height:8px; border-radius:50%; }
+  .mode-badge.server{ background:var(--ok-soft); color:var(--ok); }
+  .mode-badge.server .dot{ background:var(--ok); }
+  .mode-badge.local{ background:var(--warn-soft); color:var(--warn); }
+  .mode-badge.local .dot{ background:var(--warn); }
+
+  .header-actions{ display:flex; align-items:center; gap:10px; }
+
+  .btn{
+    border:1px solid var(--border); background:var(--surface); color:var(--ink);
+    border-radius:10px; padding:8px 14px; font-size:13px; font-weight:600;
+    cursor:pointer; font-family:inherit; display:inline-flex; align-items:center; gap:6px;
+    transition:all .16s ease; white-space:nowrap; text-decoration:none;
+  }
+  .btn:hover{ background:var(--surface-2); border-color:#cfc4b2; }
+  .btn:active{ transform:scale(.98); }
+  .btn:disabled{ opacity:.5; cursor:not-allowed; }
+  .btn-primary{
+    background:var(--accent); border-color:var(--accent); color:#fff;
+    position:relative;
+  }
+  .btn-primary:hover{ background:var(--accent-hover); border-color:var(--accent-hover); }
+  .btn-danger{ color:var(--danger); border-color:#e9c9c9; background:#fff; }
+  .btn-danger:hover{ background:var(--danger-soft); border-color:#dba7a7; }
+  .btn-sm{ padding:6px 10px; font-size:12px; border-radius:8px; }
+  .btn-ghost{ border-color:transparent; background:transparent; }
+  .btn-ghost:hover{ background:var(--surface-2); }
+
+  .compress-select{
+    border:1px solid var(--border); background:var(--surface-2); color:var(--ink);
+    border-radius:10px; padding:7px 10px; font-size:12.5px; font-weight:600;
+    font-family:inherit; cursor:pointer; outline:none; transition:border-color .15s;
+  }
+  .compress-select:hover, .compress-select:focus{ border-color:var(--accent); }
+
+  .dirty-dot{
+    width:8px; height:8px; border-radius:50%; background:#ffd27d;
+    display:none; box-shadow:0 0 0 2px rgba(255,210,125,.35);
+  }
+  .dirty-dot.show{ display:inline-block; }
+
+  /* 下拉選單 */
+  .dropdown{ position:relative; }
+  .dropdown-menu{
+    position:absolute; right:0; top:calc(100% + 8px); min-width:230px;
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:12px; padding:6px; box-shadow:0 16px 38px rgba(45,35,24,.15);
+    display:none; z-index:80;
+  }
+  .dropdown-menu.open{ display:block; }
+  .dropdown-item{
+    width:100%; text-align:left; border:none; background:transparent; color:var(--ink);
+    padding:9px 12px; border-radius:8px; font-size:13px; cursor:pointer;
+    display:flex; flex-direction:column; gap:2px; font-family:inherit;
+  }
+  .dropdown-item:hover{ background:var(--surface-2); }
+  .dropdown-item .hint{ font-size:11px; color:var(--muted); }
+  .dropdown-item.danger{ color:var(--danger); }
+  .dropdown-sep{ height:1px; background:var(--border); margin:5px 6px; }
+
+  /* ===== 主版面（左清單 + 右編輯）===== */
+  .main{
+    flex:1; min-height:0;
+    display:grid; grid-template-columns:320px 1fr;
+  }
+
+  /* 左側欄 */
+  .sidebar{
+    background:var(--surface);
+    border-right:1px solid var(--border);
+    display:flex; flex-direction:column; min-height:0;
+  }
+  .nav-tabs{
+    display:grid; grid-template-columns:1fr 1fr; gap:6px;
+    padding:12px 14px; border-bottom:1px solid var(--border);
+  }
+  .nav-tab{
+    border:1px solid transparent; background:transparent; color:var(--muted);
+    padding:9px 10px; border-radius:10px; font-size:13px; font-weight:600;
+    cursor:pointer; font-family:inherit; transition:all .15s;
+  }
+  .nav-tab.active{
+    background:var(--surface-2); color:var(--ink); border-color:var(--border);
+  }
+
+  .sidebar-toolbar{
+    padding:12px 14px 8px;
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+  }
+  .sidebar-toolbar .count{ font-size:12px; color:var(--muted); font-weight:600; }
+
+  .spread-list{
+    flex:1; overflow-y:auto; padding:6px 14px 20px;
+    display:flex; flex-direction:column; gap:10px;
+  }
+  .spread-item{
+    border:1.5px solid var(--border); background:#fff;
+    border-radius:12px; padding:10px;
+    display:flex; align-items:center; gap:10px;
+    cursor:pointer; transition:all .15s; position:relative;
+  }
+  .spread-item:hover{ border-color:#cbbca7; background:#fdfcf9; }
+  .spread-item.active{
+    border-color:var(--accent); background:var(--accent-soft);
+    box-shadow:0 4px 14px rgba(184,93,56,.12);
+  }
+  .spread-thumb{
+    width:86px; height:58px; border-radius:7px; overflow:hidden;
+    background:#ece7dd; border:1px solid var(--border); flex-shrink:0;
+    display:flex; position:relative;
+  }
+  .spread-thumb img{ width:100%; height:100%; object-fit:cover; display:block; }
+  .spread-thumb .half{ width:50%; height:100%; overflow:hidden; position:relative; }
+  .spread-thumb .half + .half{ border-left:1px solid rgba(0,0,0,.1); }
+  .spread-thumb .empty-slot{
+    width:100%; height:100%; display:flex; align-items:center; justify-content:center;
+    font-size:10px; color:#a49684;
+  }
+  .spread-info{ flex:1; min-width:0; }
+  .spread-info .title{ font-size:13.5px; font-weight:700; display:flex; align-items:center; gap:6px; }
+  .spread-info .meta-line{
+    font-size:11.5px; color:var(--muted); margin-top:4px;
+    display:flex; align-items:center; gap:6px; flex-wrap:wrap;
+  }
+  .tag{
+    font-size:10.5px; padding:2px 7px; border-radius:999px;
+    background:var(--surface-2); color:var(--ink); font-weight:600;
+  }
+  .tag.double{ background:#e8eef6; color:#315583; }
+  .tag.single{ background:#efe7f6; color:#643d8a; }
+
+  .spread-mini-stamp{
+    width:26px; height:20px; border-radius:3px; overflow:hidden;
+    border:1px solid var(--border); background:#e8e3d9; flex-shrink:0;
+  }
+  .spread-mini-stamp img{ width:100%; height:100%; object-fit:cover; display:block; }
+
+  .spread-order-btns{
+    display:flex; flex-direction:column; gap:3px;
+  }
+  .icon-btn{
+    width:24px; height:24px; border-radius:6px;
+    border:1px solid var(--border); background:#fff; color:var(--muted);
+    cursor:pointer; font-size:12px; display:flex; align-items:center; justify-content:center;
+    transition:all .14s;
+  }
+  .icon-btn:hover:not(:disabled){ background:var(--surface-2); color:var(--ink); }
+  .icon-btn:disabled{ opacity:.3; cursor:not-allowed; }
+
+  /* 側邊欄封面設定摘要提示 */
+  .settings-nav-box{
+    padding:16px 14px; font-size:13px; color:var(--muted); line-height:1.7;
+  }
+  .settings-nav-box .tip-card{
+    background:var(--surface-2); border:1px solid var(--border);
+    border-radius:12px; padding:14px; margin-top:12px; color:var(--ink); font-size:12.5px;
+  }
+  .settings-nav-box .tip-card b{ color:var(--accent); }
+
+  /* ===== 右側主工作區 ===== */
+  .workspace{
+    overflow-y:auto; padding:24px 32px 48px;
+    display:flex; flex-direction:column; gap:20px;
+  }
+  .panel{
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:var(--radius); padding:22px 24px;
+    box-shadow:var(--shadow);
+  }
+  .panel-head{
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    margin-bottom:18px; flex-wrap:wrap;
+  }
+  .panel-head h2{ font-size:17px; font-weight:700; }
+  .panel-head .desc{ font-size:12.5px; color:var(--muted); margin-top:3px; }
+  .panel-actions{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+
+  /* 版面模式切換卡片 */
+  .layout-switcher{
+    display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:20px;
+  }
+  .layout-card{
+    border:1.5px solid var(--border); background:#fff; border-radius:12px;
+    padding:12px 14px; cursor:pointer; display:flex; align-items:center; gap:12px;
+    transition:all .15s; text-align:left; font-family:inherit;
+  }
+  .layout-card:hover{ border-color:#c8b8a2; }
+  .layout-card.active{
+    border-color:var(--accent); background:var(--accent-soft);
+  }
+  .layout-icon{
+    width:52px; height:36px; border-radius:6px; border:1.5px solid #bfa98e;
+    background:#f8f4ec; display:flex; overflow:hidden; flex-shrink:0;
+  }
+  .layout-icon.double-ic{ background:linear-gradient(135deg,#e2d3be,#c8b194); }
+  .layout-icon.single-ic span{ flex:1; margin:3px; background:#d8c6ae; border-radius:3px; }
+  .layout-card .l-title{ font-size:13.5px; font-weight:700; color:var(--ink); }
+  .layout-card .l-desc{ font-size:12px; color:var(--muted); margin-top:2px; }
+
+  /* 書頁視覺預覽與拖曳上傳舞台 */
+  .book-editor-stage{
+    background:var(--surface-2); border:1px solid var(--border);
+    border-radius:16px; padding:22px;
+    display:flex; justify-content:center;
+  }
+  .spread-canvas{
+    width:100%; max-width:740px; aspect-ratio:860 / 560;
+    background:#f2f1ef; border-radius:20px;
+    box-shadow:0 18px 42px rgba(45,35,24,.15);
+    display:flex; overflow:hidden; position:relative;
+    border:1px solid #dedad2;
+  }
+  .spread-canvas .center-crease{
+    position:absolute; top:0; bottom:0; left:50%; width:2px; transform:translateX(-50%);
+    background:linear-gradient(90deg,transparent,rgba(0,0,0,.15),transparent);
+    pointer-events:none; z-index:5;
+  }
+
+  .drop-zone{
+    position:relative; flex:1; height:100%;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    cursor:pointer; overflow:hidden; transition:background .15s, box-shadow .15s;
+  }
+  .drop-zone.dragover{
+    background:rgba(184,93,56,.12);
+    box-shadow:inset 0 0 0 3px var(--accent);
+  }
+  .drop-zone img.preview-img{
+    width:100%; height:100%; object-fit:cover; display:block;
+  }
+  .drop-placeholder{
+    text-align:center; padding:18px; color:var(--muted);
+    display:flex; flex-direction:column; align-items:center; gap:8px;
+  }
+  .drop-placeholder .plus-circle{
+    width:46px; height:46px; border-radius:50%;
+    border:1.5px dashed #b9ab98; display:flex; align-items:center; justify-content:center;
+    font-size:24px; color:#8d7d6b;
+  }
+  .drop-placeholder .p-main{ font-size:13.5px; font-weight:600; color:var(--ink); }
+  .drop-placeholder .p-sub{ font-size:12px; color:var(--muted); }
+
+  .zone-overlay{
+    position:absolute; inset:0; background:rgba(36,28,20,.46);
+    opacity:0; transition:opacity .18s;
+    display:flex; align-items:center; justify-content:center; gap:10px;
+    z-index:6;
+  }
+  .drop-zone:hover .zone-overlay{ opacity:1; }
+  .zone-badge{
+    position:absolute; top:12px; left:12px; z-index:4;
+    background:rgba(36,28,20,.68); color:#fff;
+    padding:4px 10px; border-radius:999px; font-size:11px; font-weight:600;
+    pointer-events:none;
+  }
+  .drop-zone.right-zone .zone-badge{ left:auto; right:12px; }
+
+  /* 雙欄附屬設定（郵票預覽 + 文字小語） */
+  .sub-grid{
+    display:grid; grid-template-columns:300px 1fr; gap:20px; align-items:start;
+  }
+  .stamp-preview-wrap{
+    display:flex; flex-direction:column; align-items:center; gap:12px;
+  }
+  .stamp-box{
+    position:relative; width:246px; height:185px;
+    background:url("assets/ui/stamp-frame.png") center / 100% 100% no-repeat;
+    filter:drop-shadow(0 8px 16px rgba(45,35,24,.18));
+    cursor:pointer;
+  }
+  .stamp-box .stamp-inner{
+    position:absolute; inset:12% 9.5%; overflow:hidden; background:#e7e6e2;
+  }
+  .stamp-box .stamp-inner img{
+    width:100%; height:100%; object-fit:cover; display:block;
+    filter:sepia(.16) saturate(.94);
+  }
+  .stamp-box.dragover{ filter:drop-shadow(0 0 12px var(--accent)); }
+
+  /* 表單元件 */
+  .form-grid{ display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .form-group{ display:flex; flex-direction:column; gap:6px; margin-bottom:14px; }
+  .form-group.full{ grid-column:1 / -1; }
+  .form-group label{ font-size:12.5px; font-weight:700; color:var(--ink); }
+  .form-group .field-hint{ font-size:11.5px; color:var(--muted); }
+  .form-control{
+    width:100%; padding:10px 12px; border-radius:10px;
+    border:1.5px solid var(--border); background:#fff; color:var(--ink);
+    font-size:13.5px; font-family:inherit; transition:border-color .15s;
+  }
+  .form-control:focus{ outline:none; border-color:var(--accent); }
+  textarea.form-control{ resize:vertical; min-height:76px; line-height:1.6; }
+
+  /* 封面預覽 */
+  .cover-settings-grid{
+    display:grid; grid-template-columns:300px 1fr; gap:28px; align-items:start;
+  }
+  .cover-preview-card{
+    display:flex; flex-direction:column; align-items:center; gap:12px;
+  }
+  .cover-mockup{
+    width:240px; height:312px; border-radius:6px 20px 20px 6px;
+    background:#f4f2ec center / cover no-repeat;
+    box-shadow:0 20px 42px rgba(45,35,24,.22);
+    position:relative; overflow:hidden; cursor:pointer;
+    border:1px solid var(--border);
+  }
+  .cover-mockup::before{
+    content:""; position:absolute; left:0; top:0; bottom:0; width:18px;
+    background:linear-gradient(90deg, rgba(0,0,0,.14), rgba(0,0,0,0));
+    pointer-events:none;
+  }
+  .cover-mockup .cover-hint-preview{
+    position:absolute; bottom:18px; left:0; right:0; text-align:center;
+    font-size:9px; letter-spacing:.22em; text-transform:uppercase;
+    color:rgba(58,47,34,.55); pointer-events:none;
+    text-shadow:0 1px 2px rgba(255,255,255,.7);
+  }
+
+  /* 彈窗 Modal */
+  .modal-overlay{
+    position:fixed; inset:0; z-index:120; display:none;
+    align-items:center; justify-content:center;
+    background:rgba(30,24,18,.48); backdrop-filter:blur(3px); padding:16px;
+  }
+  .modal-overlay.show{ display:flex; }
+  .modal{
+    width:min(500px, 100%); background:var(--surface); color:var(--ink);
+    border-radius:18px; padding:26px 28px 22px;
+    box-shadow:0 28px 68px rgba(20,14,8,.32);
+    border:1px solid var(--border);
+  }
+  .modal h3{ font-size:18px; margin-bottom:10px; }
+  .modal p{ font-size:13.5px; line-height:1.65; color:var(--muted); margin-bottom:12px; }
+  .modal .fmt{
+    background:var(--surface-2); border:1px solid var(--border); border-radius:12px;
+    padding:12px 14px; margin-bottom:14px;
+  }
+  .modal .fmt .row{ display:flex; align-items:baseline; gap:10px; font-size:13px; line-height:1.8; flex-wrap:wrap; }
+  .modal code{
+    font-family:"SF Mono","Consolas",monospace; font-size:12px;
+    background:#e4dccf; color:var(--ink); padding:2px 7px; border-radius:6px;
+  }
+  .modal .import-mode{
+    display:flex; gap:14px; margin-bottom:16px; font-size:13px;
+  }
+  .modal .import-mode label{ display:flex; align-items:center; gap:6px; cursor:pointer; }
+  .modal-actions{ display:flex; justify-content:flex-end; gap:10px; margin-top:8px; }
+
+  /* Toast 提示 */
+  .toast{
+    position:fixed; right:24px; bottom:24px; z-index:200;
+    background:var(--ink); color:#fff;
+    padding:11px 18px; border-radius:12px; font-size:13px; font-weight:600;
+    box-shadow:0 12px 30px rgba(20,14,8,.28);
+    opacity:0; transform:translateY(12px); pointer-events:none;
+    transition:all .24s ease;
+  }
+  .toast.show{ opacity:1; transform:translateY(0); }
+  .toast.ok{ background:var(--ok); }
+  .toast.err{ background:var(--danger); }
+
+  input[type="file"]{ display:none; }
+
+  /* 響應式 */
+  @media (max-width:1020px){
+    .main{ grid-template-columns:270px 1fr; }
+    .sub-grid, .cover-settings-grid{ grid-template-columns:1fr; }
+  }
+  @media (max-width:780px){
+    body{ overflow:auto; }
+    .header{ height:auto; padding:12px 16px; flex-wrap:wrap; }
+    .main{ grid-template-columns:1fr; }
+    .sidebar{ border-right:none; border-bottom:1px solid var(--border); max-height:360px; }
+    .workspace{ padding:16px; }
+    .layout-switcher, .form-grid{ grid-template-columns:1fr; }
+  }
+</style>
+</head>
+<body>
+  <!-- 頂部工具列 -->
+  <header class="header">
+    <div class="brand">
+      <div class="brand-logo">M</div>
+      <div class="brand-text">
+        <h1>Memory Book · 後臺編輯端</h1>
+        <div class="sub" id="lastSavedText">正在載入書本資料…</div>
+      </div>
+      <span class="mode-badge local" id="modeBadge" title="資料儲存與前後台同步模式">
+        <span class="dot"></span>
+        <span id="modeBadgeText">偵測模式中</span>
+      </span>
+    </div>
+
+    <div class="header-actions">
+      <select class="compress-select" id="compressSelect" title="上傳圖片時的自動縮圖與 WebP 壓縮等級">
+        <option value="balanced">自動壓縮：標準畫質</option>
+        <option value="high">自動壓縮：高畫質</option>
+        <option value="compact">自動壓縮：極致輕量</option>
+        <option value="off">自動壓縮：關閉（原圖）</option>
+      </select>
+      <button class="btn" id="btnBulkModal">批次匯入圖片</button>
+
+      <div class="dropdown">
+        <button class="btn" id="btnToolsMenu">備份與發佈 ▾</button>
+        <div class="dropdown-menu" id="toolsMenu">
+          <button class="dropdown-item" id="btnExportJson">
+            <span>匯出 JSON 備份檔</span>
+            <span class="hint">保存完整書本設定與圖片紀錄</span>
+          </button>
+          <button class="dropdown-item" id="btnImportJson">
+            <span>匯入 JSON 還原</span>
+            <span class="hint">從先前的備份檔還原整本書</span>
+          </button>
+          <div class="dropdown-sep"></div>
+          <button class="dropdown-item" id="btnExportStaticJs">
+            <span>匯出靜態 data/book-data.js</span>
+            <span class="hint">供 GitHub Pages 或無伺服器靜態發佈用</span>
+          </button>
+          <div class="dropdown-sep"></div>
+          <button class="dropdown-item danger" id="btnResetDefault">
+            <span>還原初始預設範本</span>
+            <span class="hint">回復到原始 11 跨頁畫冊內容</span>
+          </button>
+        </div>
+      </div>
+
+      <a class="btn" id="btnPreviewFront" href="index.html" target="_blank" rel="noopener">預覽前台 ↗</a>
+
+      <button class="btn btn-primary" id="btnPublish" title="快捷鍵 Ctrl + S">
+        <span class="dirty-dot" id="dirtyDot"></span>
+        <span id="btnPublishText">儲存並發佈</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 主體區域 -->
+  <div class="main">
+    <!-- 左側導覽與跨頁清單 -->
+    <aside class="sidebar">
+      <div class="nav-tabs">
+        <button class="nav-tab active" data-tab="spreads" id="tabSpreads">跨頁管理</button>
+        <button class="nav-tab" data-tab="settings" id="tabSettings">封面與設定</button>
+      </div>
+
+      <!-- 跨頁管理側邊清單 -->
+      <div id="sidebarSpreads" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+        <div class="sidebar-toolbar">
+          <span class="count" id="spreadCountText">共 0 個跨頁</span>
+          <button class="btn btn-sm" id="btnAddSpread">+ 新增跨頁</button>
+        </div>
+        <div class="spread-list" id="spreadList"></div>
+      </div>
+
+      <!-- 封面與設定側邊說明 -->
+      <div id="sidebarSettings" class="settings-nav-box" style="display:none;">
+        <div>這裡可以調整前台展示端顯示的所有文字標語、手寫大標題、作者署名與書本封面照片。</div>
+        <div class="tip-card">
+          <div><b>雙端同步小提醒：</b></div>
+          <div style="margin-top:6px;">
+            • 使用 <code>node server.js</code> 啟動時，按下「儲存並發佈」會直接寫入伺服器檔案，所有裝置打開前台都會即時更新。<br><br>
+            • 直接雙擊開啟 HTML 時，系統會存入本機 IndexedDB，同瀏覽器打開前台一樣會同步；若要發佈到靜態網站，可點上方「匯出靜態 book-data.js」覆蓋原檔即可。
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 右側主編輯區 -->
+    <main class="workspace">
+      <!-- 視圖 1：單一跨頁編輯器 -->
+      <section id="viewSpreadEditor" style="display:flex;flex-direction:column;gap:20px;">
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 id="editorHeading">第 1 跨頁</h2>
+              <div class="desc" id="editorSub">對應實體書第 1–2 頁 · 可點擊或直接拖曳圖片進入畫框</div>
+            </div>
+            <div class="panel-actions">
+              <button class="btn btn-sm" id="btnPreviewThisSpread">在前台預覽此頁 ↗</button>
+              <button class="btn btn-sm" id="btnDuplicateSpread">複製此跨頁</button>
+              <button class="btn btn-sm btn-danger" id="btnDeleteSpread">刪除此跨頁</button>
+            </div>
+          </div>
+
+          <!-- 版面切換 -->
+          <div class="layout-switcher">
+            <button class="layout-card" id="optLayoutDouble" type="button">
+              <div class="layout-icon double-ic"></div>
+              <div>
+                <div class="l-title">跨頁全幅大圖</div>
+                <div class="l-desc">一張完整橫幅畫作橫跨左右兩頁</div>
+              </div>
+            </button>
+            <button class="layout-card" id="optLayoutSingle" type="button">
+              <div class="layout-icon single-ic"><span></span><span></span></div>
+              <div>
+                <div class="l-title">左右雙頁直圖</div>
+                <div class="l-desc">左頁與右頁各自放置一張獨立照片</div>
+              </div>
+            </button>
+          </div>
+
+          <!-- 書頁預覽與拖曳上傳區 -->
+          <div class="book-editor-stage">
+            <div class="spread-canvas" id="spreadCanvas">
+              <!-- 由 JS 依 double / single 動態渲染 -->
+            </div>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:12px;color:var(--muted);" id="artMetaBar">
+            <span id="artDimsText">支援 PNG / JPG / WebP，建議寬度 1200px 以上效果最佳</span>
+            <button class="btn btn-sm btn-ghost" id="btnSwapSides" style="display:none;">⇄ 左右頁圖片互換</button>
+          </div>
+        </div>
+
+        <!-- 郵票書籤與文字小語 -->
+        <div class="sub-grid">
+          <div class="panel">
+            <div class="panel-head" style="margin-bottom:12px;">
+              <div>
+                <h2>復古郵票書籤</h2>
+                <div class="desc">前台翻到此頁時，右側抽拉顯示的照片</div>
+              </div>
+            </div>
+            <div class="stamp-preview-wrap">
+              <div class="stamp-box" id="stampDropZone" title="點擊或拖曳照片更換郵票圖">
+                <div class="stamp-inner">
+                  <img id="editorStampPreview" src="" alt="">
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
+                <button class="btn btn-sm" id="btnUploadStamp">更換郵票照片</button>
+                <button class="btn btn-sm btn-ghost" id="btnResetStamp">用預設圖</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head" style="margin-bottom:12px;">
+              <div>
+                <h2>頁底回憶小語（選填）</h2>
+                <div class="desc">留空時前台將維持純淨全滿版，填寫後會於頁碼上方淡雅呈現</div>
+              </div>
+            </div>
+
+            <div class="form-group" id="captionLeftGroup">
+              <label for="inputCaptionLeft" id="labelCaptionLeft">跨頁文字註解</label>
+              <textarea class="form-control" id="inputCaptionLeft" placeholder="例如：2026 春 · 京都鴨川邊的午後素描"></textarea>
+            </div>
+
+            <div class="form-group" id="captionRightGroup" style="display:none;margin-bottom:0;">
+              <label for="inputCaptionRight">右頁文字註解</label>
+              <textarea class="form-control" id="inputCaptionRight" placeholder="可選填右頁對應的小段文字"></textarea>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 視圖 2：封面與書本外觀設定 -->
+      <section id="viewBookSettings" style="display:none;flex-direction:column;gap:20px;">
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>封面與書本外觀設定</h2>
+              <div class="desc">自訂記憶書的封面圖片、背景手寫大標題、頁首標語與作者署名</div>
+            </div>
+          </div>
+
+          <div class="cover-settings-grid">
+            <div class="cover-preview-card">
+              <div class="cover-mockup" id="coverDropZone" title="點擊或拖曳圖片更換封面">
+                <div class="cover-hint-preview" id="coverHintPreview">click to open</div>
+              </div>
+              <div style="display:flex;gap:8px;">
+                <button class="btn btn-sm" id="btnUploadCover">更換封面圖</button>
+                <button class="btn btn-sm btn-ghost" id="btnResetCover">恢復預設封面</button>
+              </div>
+              <div style="font-size:11.5px;color:var(--muted);text-align:center;">
+                建議直式比例（約 3 : 4）
+              </div>
+            </div>
+
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="metaHandTitle">背景手寫大標題</label>
+                <input class="form-control" id="metaHandTitle" type="text" placeholder="My Memory Book">
+                <span class="field-hint">顯示在桌機版牛皮紙背景右上方</span>
+              </div>
+              <div class="form-group">
+                <label for="metaPageTitle">瀏覽器分頁標題</label>
+                <input class="form-control" id="metaPageTitle" type="text" placeholder="My Memory Book">
+                <span class="field-hint">顯示在瀏覽器頁籤與分享標題</span>
+              </div>
+              <div class="form-group">
+                <label for="metaTopLeft">頂部左上標語</label>
+                <input class="form-control" id="metaTopLeft" type="text" placeholder="( MEMORY )">
+              </div>
+              <div class="form-group">
+                <label for="metaTopCenter">頂部置中標語</label>
+                <input class="form-control" id="metaTopCenter" type="text" placeholder="( RECORD )">
+              </div>
+              <div class="form-group">
+                <label for="metaTopRight">頂部右上標語</label>
+                <input class="form-control" id="metaTopRight" type="text" placeholder="( BOOK )">
+              </div>
+              <div class="form-group">
+                <label for="metaCoverHint">封面底部提示字</label>
+                <input class="form-control" id="metaCoverHint" type="text" placeholder="click to open">
+              </div>
+              <div class="form-group">
+                <label for="metaFooterLeft">頁尾左下署名</label>
+                <input class="form-control" id="metaFooterLeft" type="text" placeholder="CREATED BY JAYMEE">
+              </div>
+              <div class="form-group">
+                <label for="metaFooterRight">頁尾右下版權 / 年份</label>
+                <input class="form-control" id="metaFooterRight" type="text" placeholder="©2026">
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 隱藏的檔案選擇器 -->
+  <input type="file" id="fileSinglePicker" accept="image/*">
+  <input type="file" id="fileBulkPicker" accept="image/*" multiple>
+  <input type="file" id="fileJsonPicker" accept=".json,application/json">
+
+  <!-- 批次命名匯入彈窗（相容原版命名規則） -->
+  <div class="modal-overlay" id="bulkModal">
+    <div class="modal" role="dialog" aria-modal="true">
+      <h3>批次匯入圖片</h3>
+      <p>一次選擇多張圖片快速建書，檔名中的數字 <b>N</b> 代表第 N 個跨頁（不區分大小寫，支援補零如 <code>page01.png</code>）：</p>
+      <div class="fmt">
+        <div class="row"><code>page1.png</code><span>第 1 跨頁全幅大圖</span></div>
+        <div class="row"><code>page1-1.png</code> <code>page1-2.png</code><span>第 1 跨頁左右雙圖（亦支援 -a/-b、-l/-r）</span></div>
+        <div class="row"><code>picture1.jpg</code><span>第 1 跨頁郵票照片（亦支援 background1）</span></div>
+        <div class="row"><code>cover.jpg</code><span>更換書本封面（不影響跨頁數量）</span></div>
+      </div>
+      <div class="import-mode">
+        <label><input type="radio" name="bulkMode" value="merge" checked> 僅更新對應頁碼（保留其他頁）</label>
+        <label><input type="radio" name="bulkMode" value="rebuild"> 依最大頁碼重建整本書</label>
+      </div>
+      <div class="modal-actions">
+        <button class="btn" id="btnBulkCancel">取消</button>
+        <button class="btn btn-primary" id="btnBulkChoose">選擇多張圖片</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- 載入靜態資料備援與共用資料存取層 -->
+  <script src="data/book-data.js"></script>
+  <script src="shared/book-store.js"></script>
+  <script>
+  (function () {
+    let book = null;
+    let activeTab = "spreads"; // "spreads" | "settings"
+    let selectedSpread = 0;
+    let dirty = false;
+    let currentMode = "local";
+    let pendingUploadHandler = null;
+    let pendingUploadRole = "spread";
+
+    // DOM 參照
+    const compressSelect = document.getElementById("compressSelect");
+    const modeBadge = document.getElementById("modeBadge");
+    const modeBadgeText = document.getElementById("modeBadgeText");
+    const lastSavedText = document.getElementById("lastSavedText");
+    const dirtyDot = document.getElementById("dirtyDot");
+    const btnPublish = document.getElementById("btnPublish");
+    const btnPublishText = document.getElementById("btnPublishText");
+    const spreadList = document.getElementById("spreadList");
+    const spreadCountText = document.getElementById("spreadCountText");
+    const spreadCanvas = document.getElementById("spreadCanvas");
+    const editorHeading = document.getElementById("editorHeading");
+    const editorSub = document.getElementById("editorSub");
+    const artDimsText = document.getElementById("artDimsText");
+    const btnSwapSides = document.getElementById("btnSwapSides");
+    const editorStampPreview = document.getElementById("editorStampPreview");
+    const stampDropZone = document.getElementById("stampDropZone");
+    const inputCaptionLeft = document.getElementById("inputCaptionLeft");
+    const inputCaptionRight = document.getElementById("inputCaptionRight");
+    const labelCaptionLeft = document.getElementById("labelCaptionLeft");
+    const captionRightGroup = document.getElementById("captionRightGroup");
+    const optLayoutDouble = document.getElementById("optLayoutDouble");
+    const optLayoutSingle = document.getElementById("optLayoutSingle");
+    const coverDropZone = document.getElementById("coverDropZone");
+    const coverHintPreview = document.getElementById("coverHintPreview");
+
+    const fileSinglePicker = document.getElementById("fileSinglePicker");
+    const fileBulkPicker = document.getElementById("fileBulkPicker");
+    const fileJsonPicker = document.getElementById("fileJsonPicker");
+    const bulkModal = document.getElementById("bulkModal");
+    const toolsMenu = document.getElementById("toolsMenu");
+    const toastEl = document.getElementById("toast");
+
+    let toastTimer = null;
+    function showToast(msg, type = "") {
+      toastEl.textContent = msg;
+      toastEl.className = "toast show" + (type ? " " + type : "");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2800);
+    }
+
+    function spreadCount() {
+      return book ? Math.max(1, Math.ceil(book.pages.length / 2)) : 0;
+    }
+
+    function getSpreadPair(s) {
+      return {
+        left: book.pages[s * 2],
+        right: book.pages[s * 2 + 1],
+      };
+    }
+
+    function markDirty(flag = true) {
+      dirty = flag;
+      dirtyDot.classList.toggle("show", dirty);
+      btnPublishText.textContent = dirty ? "儲存並發佈*" : "儲存並發佈";
+    }
+
+    function updateSavedTimestamp() {
+      if (!book || !book.updatedAt) return;
+      try {
+        const dt = new Date(book.updatedAt);
+        const formatted = dt.toLocaleString("zh-TW", { hour12: false });
+        lastSavedText.textContent = `最近發佈時間：${formatted}`;
+      } catch (_) {
+        lastSavedText.textContent = "資料已就緒";
+      }
+    }
+
+    function updateModeBadge(mode) {
+      currentMode = mode;
+      modeBadge.className = "mode-badge " + mode;
+      if (mode === "server") {
+        modeBadgeText.textContent = "伺服器同步模式";
+        modeBadge.title = "已連線至本地 Node 伺服器，發佈後將真實寫入磁碟並同步至所有前台裝置";
+      } else {
+        modeBadgeText.textContent = "本機離線模式";
+        modeBadge.title = "目前為純前端模式，發佈將存於此瀏覽器 IndexedDB，並可隨時匯出靜態檔";
+      }
+    }
+
+    // 載入並記憶圖片壓縮等級
+    compressSelect.value = MemoryBookStore.getCompressPreset();
+    compressSelect.addEventListener("change", () => {
+      MemoryBookStore.setCompressPreset(compressSelect.value);
+      const preset = MemoryBookStore.COMPRESS_PRESETS[compressSelect.value];
+      showToast(`已切換圖片壓縮模式：${preset.label}`);
+    });
+
+    /** 組成易讀的壓縮成果訊息 */
+    function formatCompressSummary(origBytes, finalBytes, compressed) {
+      if (!compressed || !origBytes || finalBytes >= origBytes) {
+        return `已套用圖片（${MemoryBookStore.formatBytes(finalBytes)}，記得按儲存並發佈）`;
+      }
+      const savedPct = Math.max(1, Math.round((1 - finalBytes / origBytes) * 100));
+      return `已自動壓縮：${MemoryBookStore.formatBytes(origBytes)} → ${MemoryBookStore.formatBytes(finalBytes)}（省 ${savedPct}%）`;
+    }
+
+    /** 統一圖片挑選入口（依 role 套用最佳解析度上限） */
+    function pickImage(onPicked, role = "spread") {
+      pendingUploadHandler = onPicked;
+      pendingUploadRole = role;
+      fileSinglePicker.value = "";
+      fileSinglePicker.click();
+    }
+
+    fileSinglePicker.addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      const handler = pendingUploadHandler;
+      const role = pendingUploadRole;
+      pendingUploadHandler = null;
+      if (!file || !handler) return;
+      try {
+        showToast("正在壓縮並處理圖片…");
+        const uploaded = await MemoryBookStore.uploadImage(file, { role });
+        handler(uploaded);
+        markDirty(true);
+        renderAll();
+        showToast(formatCompressSummary(uploaded.origBytes, uploaded.finalBytes, uploaded.compressed), "ok");
+      } catch (err) {
+        showToast(err.message || "圖片上傳失敗", "err");
+      }
+    });
+
+    /** 為任意容器綁定拖曳圖片上傳 */
+    function bindImageDrop(el, onUploaded, role = "spread") {
+      el.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        el.classList.add("dragover");
+      });
+      el.addEventListener("dragleave", () => el.classList.remove("dragover"));
+      el.addEventListener("drop", async (e) => {
+        e.preventDefault();
+        el.classList.remove("dragover");
+        const file = [...(e.dataTransfer.files || [])].find((f) => f.type.startsWith("image/"));
+        if (!file) return;
+        try {
+          showToast("正在壓縮並上傳圖片…");
+          const uploaded = await MemoryBookStore.uploadImage(file, { role });
+          onUploaded(uploaded);
+          markDirty(true);
+          renderAll();
+          showToast(formatCompressSummary(uploaded.origBytes, uploaded.finalBytes, uploaded.compressed), "ok");
+        } catch (err) {
+          showToast(err.message || "圖片處理失敗", "err");
+        }
+      });
+    }
+
+    // ===== 分頁切換 =====
+    function switchTab(tab) {
+      activeTab = tab;
+      document.getElementById("tabSpreads").classList.toggle("active", tab === "spreads");
+      document.getElementById("tabSettings").classList.toggle("active", tab === "settings");
+      document.getElementById("sidebarSpreads").style.display = tab === "spreads" ? "flex" : "none";
+      document.getElementById("sidebarSettings").style.display = tab === "settings" ? "block" : "none";
+      document.getElementById("viewSpreadEditor").style.display = tab === "spreads" ? "flex" : "none";
+      document.getElementById("viewBookSettings").style.display = tab === "settings" ? "flex" : "none";
+      if (tab === "settings") renderBookSettings();
+    }
+    document.getElementById("tabSpreads").addEventListener("click", () => switchTab("spreads"));
+    document.getElementById("tabSettings").addEventListener("click", () => switchTab("settings"));
+
+    // ===== 渲染左側跨頁縮圖清單 =====
+    function renderSpreadList() {
+      const total = spreadCount();
+      spreadCountText.textContent = `共 ${total} 個跨頁（${total * 2} 頁）`;
+      spreadList.innerHTML = "";
+
+      for (let s = 0; s < total; s++) {
+        const { left, right } = getSpreadPair(s);
+        const isDouble = left.layout === "double";
+
+        const item = document.createElement("div");
+        item.className = "spread-item" + (s === selectedSpread ? " active" : "");
+
+        // 縮圖預覽
+        const thumb = document.createElement("div");
+        thumb.className = "spread-thumb";
+        if (isDouble) {
+          thumb.innerHTML = left.spanImg
+            ? `<img src="${left.spanImg}" alt="">`
+            : `<div class="empty-slot">尚未放圖</div>`;
+        } else {
+          const lHtml = left.img ? `<img src="${left.img}" alt="">` : `<div class="empty-slot">左空</div>`;
+          const rHtml = right.img ? `<img src="${right.img}" alt="">` : `<div class="empty-slot">右空</div>`;
+          thumb.innerHTML = `<div class="half">${lHtml}</div><div class="half">${rHtml}</div>`;
+        }
+
+        // 中間文字資訊
+        const info = document.createElement("div");
+        info.className = "spread-info";
+        info.innerHTML = `
+          <div class="title">第 ${s + 1} 跨頁</div>
+          <div class="meta-line">
+            <span class="tag ${isDouble ? "double" : "single"}">${isDouble ? "跨頁大圖" : "左右雙圖"}</span>
+            <span>P.${s * 2 + 1}-${s * 2 + 2}</span>
+          </div>
+        `;
+
+        // 郵票迷你縮圖
+        const miniStamp = document.createElement("div");
+        miniStamp.className = "spread-mini-stamp";
+        miniStamp.title = "此頁郵票書籤照片";
+        miniStamp.innerHTML = left.bg ? `<img src="${left.bg}" alt="">` : "";
+
+        // 上下排序按鈕
+        const orderBox = document.createElement("div");
+        orderBox.className = "spread-order-btns";
+        const upBtn = document.createElement("button");
+        upBtn.className = "icon-btn";
+        upBtn.textContent = "↑";
+        upBtn.title = "往上移動";
+        upBtn.disabled = s === 0;
+        upBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          moveSpread(s, s - 1);
+        });
+        const downBtn = document.createElement("button");
+        downBtn.className = "icon-btn";
+        downBtn.textContent = "↓";
+        downBtn.title = "往下移動";
+        downBtn.disabled = s === total - 1;
+        downBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          moveSpread(s, s + 1);
+        });
+        orderBox.append(upBtn, downBtn);
+
+        item.append(thumb, info, miniStamp, orderBox);
+        item.addEventListener("click", () => {
+          selectedSpread = s;
+          renderAll();
+        });
+        spreadList.appendChild(item);
+      }
+    }
+
+    // ===== 渲染右側單一跨頁編輯器 =====
+    function renderSpreadEditor() {
+      const total = spreadCount();
+      if (selectedSpread >= total) selectedSpread = total - 1;
+      const { left, right } = getSpreadPair(selectedSpread);
+      const isDouble = left.layout === "double";
+
+      editorHeading.textContent = `第 ${selectedSpread + 1} 跨頁`;
+      editorSub.textContent = `對應實體書第 ${selectedSpread * 2 + 1} – ${selectedSpread * 2 + 2} 頁 · 點擊畫框或直接拖曳圖片即可替換`;
+
+      optLayoutDouble.classList.toggle("active", isDouble);
+      optLayoutSingle.classList.toggle("active", !isDouble);
+      document.getElementById("btnDeleteSpread").disabled = total <= 1;
+
+      // 繪製畫框舞台
+      spreadCanvas.innerHTML = "";
+      const crease = document.createElement("div");
+      crease.className = "center-crease";
+      spreadCanvas.appendChild(crease);
+
+      if (isDouble) {
+        btnSwapSides.style.display = "none";
+        artDimsText.textContent = left.spanImg
+          ? `跨頁原圖尺寸：${left.spanW || "自動"} × ${left.spanH || "自動"} px`
+          : "尚未設定跨頁圖片 · 點擊上方區域或拖曳圖片上傳";
+
+        const zone = createDropZone({
+          src: left.spanImg,
+          role: "spread",
+          badge: "跨頁全幅畫作",
+          emptyTitle: "點擊或拖曳跨頁大圖至此",
+          emptySub: "建議橫向比例圖片（約 3 : 2）",
+          onUpload: (u) => {
+            left.spanImg = u.url;
+            left.spanW = u.w;
+            left.spanH = u.h;
+          },
+          onClear: () => {
+            left.spanImg = null;
+          },
+        });
+        spreadCanvas.appendChild(zone);
+      } else {
+        btnSwapSides.style.display = "inline-flex";
+        artDimsText.textContent = "左右雙頁模式 · 兩側可分別放獨立直式照片";
+
+        const leftZone = createDropZone({
+          src: left.img,
+          role: "page",
+          badge: `左頁 P.${selectedSpread * 2 + 1}`,
+          emptyTitle: "上傳左頁照片",
+          emptySub: "點擊或拖曳直式照片",
+          onUpload: (u) => { left.img = u.url; },
+          onClear: () => { left.img = null; },
+        });
+        const rightZone = createDropZone({
+          src: right.img,
+          role: "page",
+          badge: `右頁 P.${selectedSpread * 2 + 2}`,
+          extraClass: "right-zone",
+          emptyTitle: "上傳右頁照片",
+          emptySub: "點擊或拖曳直式照片",
+          onUpload: (u) => { right.img = u.url; },
+          onClear: () => { right.img = null; },
+        });
+        spreadCanvas.append(leftZone, rightZone);
+      }
+
+      // 郵票預覽
+      editorStampPreview.src = left.bg || book.meta.defaultStampImg || MemoryBookStore.DEFAULT_META.defaultStampImg;
+
+      // 文字小語欄位
+      labelCaptionLeft.textContent = isDouble ? "跨頁文字註解" : "左頁文字註解";
+      captionRightGroup.style.display = isDouble ? "none" : "flex";
+      inputCaptionLeft.value = left.caption || "";
+      inputCaptionRight.value = right.caption || "";
+    }
+
+    function createDropZone({ src, role = "spread", badge, extraClass = "", emptyTitle, emptySub, onUpload, onClear }) {
+      const zone = document.createElement("div");
+      zone.className = "drop-zone" + (extraClass ? " " + extraClass : "");
+
+      const badgeEl = document.createElement("div");
+      badgeEl.className = "zone-badge";
+      badgeEl.textContent = badge;
+      zone.appendChild(badgeEl);
+
+      if (src) {
+        const img = document.createElement("img");
+        img.className = "preview-img";
+        img.src = src;
+        zone.appendChild(img);
+
+        const overlay = document.createElement("div");
+        overlay.className = "zone-overlay";
+        const btnReplace = document.createElement("button");
+        btnReplace.className = "btn btn-sm";
+        btnReplace.textContent = "更換圖片";
+        btnReplace.addEventListener("click", (e) => {
+          e.stopPropagation();
+          pickImage(onUpload, role);
+        });
+        const btnRemove = document.createElement("button");
+        btnRemove.className = "btn btn-sm btn-danger";
+        btnRemove.textContent = "移除";
+        btnRemove.addEventListener("click", (e) => {
+          e.stopPropagation();
+          onClear();
+          markDirty(true);
+          renderAll();
+        });
+        overlay.append(btnReplace, btnRemove);
+        zone.appendChild(overlay);
+      } else {
+        const ph = document.createElement("div");
+        ph.className = "drop-placeholder";
+        ph.innerHTML = `
+          <div class="plus-circle">+</div>
+          <div class="p-main">${emptyTitle}</div>
+          <div class="p-sub">${emptySub}</div>
+        `;
+        zone.appendChild(ph);
+      }
+
+      zone.addEventListener("click", () => pickImage(onUpload, role));
+      bindImageDrop(zone, onUpload, role);
+      return zone;
+    }
+
+    // ===== 渲染書本外觀與封面設定 =====
+    function renderBookSettings() {
+      const m = book.meta;
+      document.getElementById("metaHandTitle").value = m.handTitle || "";
+      document.getElementById("metaPageTitle").value = m.pageTitle || "";
+      document.getElementById("metaTopLeft").value = m.topLeft || "";
+      document.getElementById("metaTopCenter").value = m.topCenter || "";
+      document.getElementById("metaTopRight").value = m.topRight || "";
+      document.getElementById("metaCoverHint").value = m.coverHint || "";
+      document.getElementById("metaFooterLeft").value = m.footerLeft || "";
+      document.getElementById("metaFooterRight").value = m.footerRight || "";
+      coverHintPreview.textContent = m.coverHint || "click to open";
+      coverDropZone.style.backgroundImage = `url("${m.coverImg || MemoryBookStore.DEFAULT_META.coverImg}")`;
+    }
+
+    function renderAll() {
+      renderSpreadList();
+      renderSpreadEditor();
+      if (activeTab === "settings") renderBookSettings();
+      updateSavedTimestamp();
+    }
+
+    // ===== 跨頁操作事件 =====
+    function moveSpread(from, to) {
+      if (to < 0 || to >= spreadCount() || from === to) return;
+      const pair = book.pages.splice(from * 2, 2);
+      book.pages.splice(to * 2, 0, ...pair);
+      if (selectedSpread === from) selectedSpread = to;
+      else if (selectedSpread === to) selectedSpread = from;
+      markDirty(true);
+      renderAll();
+    }
+
+    document.getElementById("btnAddSpread").addEventListener("click", () => {
+      const pair = MemoryBookStore.createBlankSpread(book.meta.defaultStampImg);
+      book.pages.push(...pair);
+      selectedSpread = spreadCount() - 1;
+      markDirty(true);
+      renderAll();
+      spreadList.scrollTop = spreadList.scrollHeight;
+      showToast("已新增一個空白跨頁");
+    });
+
+    document.getElementById("btnDuplicateSpread").addEventListener("click", () => {
+      const { left, right } = getSpreadPair(selectedSpread);
+      const copy = JSON.parse(JSON.stringify([left, right]));
+      book.pages.splice((selectedSpread + 1) * 2, 0, ...copy);
+      selectedSpread += 1;
+      markDirty(true);
+      renderAll();
+      showToast("已複製此跨頁");
+    });
+
+    document.getElementById("btnDeleteSpread").addEventListener("click", () => {
+      if (spreadCount() <= 1) return;
+      if (!confirm(`確定要刪除「第 ${selectedSpread + 1} 跨頁」嗎？`)) return;
+      book.pages.splice(selectedSpread * 2, 2);
+      if (selectedSpread >= spreadCount()) selectedSpread = spreadCount() - 1;
+      markDirty(true);
+      renderAll();
+      showToast("已刪除跨頁");
+    });
+
+    document.getElementById("btnPreviewThisSpread").addEventListener("click", async () => {
+      if (dirty) {
+        const saveFirst = confirm("您有尚未儲存的修改，要先儲存並發佈再前往前台預覽此頁嗎？");
+        if (saveFirst) {
+          const ok = await publishNow();
+          if (!ok) return;
+        }
+      }
+      window.open(`index.html?spread=${selectedSpread + 1}`, "_blank", "noopener");
+    });
+
+    optLayoutDouble.addEventListener("click", () => {
+      const { left } = getSpreadPair(selectedSpread);
+      if (left.layout === "double") return;
+      left.layout = "double";
+      markDirty(true);
+      renderAll();
+    });
+
+    optLayoutSingle.addEventListener("click", () => {
+      const { left } = getSpreadPair(selectedSpread);
+      if (left.layout === "single") return;
+      left.layout = "single";
+      markDirty(true);
+      renderAll();
+    });
+
+    btnSwapSides.addEventListener("click", () => {
+      const { left, right } = getSpreadPair(selectedSpread);
+      const tmp = left.img;
+      left.img = right.img;
+      right.img = tmp;
+      markDirty(true);
+      renderAll();
+      showToast("已互換左右頁圖片");
+    });
+
+    // 郵票圖片上傳與還原（role: stamp，自動縮至 900px 內）
+    function handleStampUploaded(u) {
+      const { left } = getSpreadPair(selectedSpread);
+      left.bg = u.url;
+    }
+    stampDropZone.addEventListener("click", () => pickImage(handleStampUploaded, "stamp"));
+    document.getElementById("btnUploadStamp").addEventListener("click", () => pickImage(handleStampUploaded, "stamp"));
+    bindImageDrop(stampDropZone, handleStampUploaded, "stamp");
+    document.getElementById("btnResetStamp").addEventListener("click", () => {
+      const { left } = getSpreadPair(selectedSpread);
+      left.bg = book.meta.defaultStampImg || MemoryBookStore.DEFAULT_META.defaultStampImg;
+      markDirty(true);
+      renderAll();
+      showToast("已恢復為預設郵票照片");
+    });
+
+    // 文字小語即時雙向綁定
+    inputCaptionLeft.addEventListener("input", (e) => {
+      const { left } = getSpreadPair(selectedSpread);
+      left.caption = e.target.value;
+      markDirty(true);
+    });
+    inputCaptionRight.addEventListener("input", (e) => {
+      const { right } = getSpreadPair(selectedSpread);
+      right.caption = e.target.value;
+      markDirty(true);
+    });
+
+    // ===== 封面與外觀設定綁定（role: cover，自動縮至 1400px 內）=====
+    function handleCoverUploaded(u) {
+      book.meta.coverImg = u.url;
+    }
+    coverDropZone.addEventListener("click", () => pickImage(handleCoverUploaded, "cover"));
+    document.getElementById("btnUploadCover").addEventListener("click", () => pickImage(handleCoverUploaded, "cover"));
+    bindImageDrop(coverDropZone, handleCoverUploaded, "cover");
+    document.getElementById("btnResetCover").addEventListener("click", () => {
+      book.meta.coverImg = MemoryBookStore.DEFAULT_META.coverImg;
+      markDirty(true);
+      renderBookSettings();
+      showToast("已恢復預設封面圖");
+    });
+
+    const metaFieldBindings = [
+      ["metaHandTitle", "handTitle"],
+      ["metaPageTitle", "pageTitle"],
+      ["metaTopLeft", "topLeft"],
+      ["metaTopCenter", "topCenter"],
+      ["metaTopRight", "topRight"],
+      ["metaCoverHint", "coverHint"],
+      ["metaFooterLeft", "footerLeft"],
+      ["metaFooterRight", "footerRight"],
+    ];
+    for (const [id, key] of metaFieldBindings) {
+      document.getElementById(id).addEventListener("input", (e) => {
+        book.meta[key] = e.target.value;
+        if (key === "coverHint") coverHintPreview.textContent = e.target.value || "click to open";
+        markDirty(true);
+      });
+    }
+
+    // ===== 儲存並發佈 =====
+    async function publishNow() {
+      btnPublish.disabled = true;
+      btnPublishText.textContent = "發佈中…";
+      try {
+        const res = await MemoryBookStore.saveBook(book);
+        book = res.data;
+        updateModeBadge(res.mode);
+        markDirty(false);
+        updateSavedTimestamp();
+        showToast(
+          res.mode === "server"
+            ? "已發佈至伺服器，前台展示端已同步更新！"
+            : "已儲存至本機（開啟前台分頁即可預覽最新版本）",
+          "ok"
+        );
+        return true;
+      } catch (err) {
+        showToast("儲存失敗：" + (err.message || err), "err");
+        return false;
+      } finally {
+        btnPublish.disabled = false;
+        btnPublishText.textContent = dirty ? "儲存並發佈*" : "儲存並發佈";
+      }
+    }
+
+    btnPublish.addEventListener("click", publishNow);
+    document.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        publishNow();
+      }
+      if (e.key === "Escape") {
+        bulkModal.classList.remove("show");
+        toolsMenu.classList.remove("open");
+      }
+    });
+
+    // ===== 備份與發佈下拉選單 =====
+    const btnToolsMenu = document.getElementById("btnToolsMenu");
+    btnToolsMenu.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toolsMenu.classList.toggle("open");
+    });
+    document.addEventListener("click", () => toolsMenu.classList.remove("open"));
+
+    function downloadTextFile(filename, text, mime) {
+      const blob = new Blob([text], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    document.getElementById("btnExportJson").addEventListener("click", () => {
+      const stamp = new Date().toISOString().slice(0, 10);
+      downloadTextFile(`memory-book-backup-${stamp}.json`, JSON.stringify(book, null, 2), "application/json;charset=utf-8");
+      showToast("已下載 JSON 備份檔", "ok");
+    });
+
+    document.getElementById("btnExportStaticJs").addEventListener("click", () => {
+      const jsContent = MemoryBookStore.buildStaticDataJs(book);
+      downloadTextFile("book-data.js", jsContent, "application/javascript;charset=utf-8");
+      showToast("已匯出 book-data.js，覆蓋到 data/book-data.js 即可靜態發佈", "ok");
+    });
+
+    document.getElementById("btnImportJson").addEventListener("click", () => {
+      fileJsonPicker.value = "";
+      fileJsonPicker.click();
+    });
+
+    fileJsonPicker.addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        book = MemoryBookStore.normalizeBook(parsed);
+        selectedSpread = 0;
+        markDirty(true);
+        renderAll();
+        showToast("已匯入備份檔，請檢視後按「儲存並發佈」", "ok");
+      } catch (err) {
+        showToast("JSON 格式無法解析：" + err.message, "err");
+      }
+    });
+
+    document.getElementById("btnResetDefault").addEventListener("click", async () => {
+      if (!confirm("確定要還原回原始預設範本嗎？這會覆蓋目前所有編輯內容。")) return;
+      if (!confirm("再次確認：還原後尚未備份的修改將會消失，是否繼續？")) return;
+      try {
+        const res = await MemoryBookStore.resetBook();
+        book = res.data;
+        selectedSpread = 0;
+        markDirty(false);
+        renderAll();
+        showToast("已還原為初始預設記憶書", "ok");
+      } catch (err) {
+        showToast("還原失敗：" + err.message, "err");
+      }
+    });
+
+    // ===== 批次命名匯入圖片（相容原版規則）=====
+    document.getElementById("btnBulkModal").addEventListener("click", () => bulkModal.classList.add("show"));
+    document.getElementById("btnBulkCancel").addEventListener("click", () => bulkModal.classList.remove("show"));
+    bulkModal.addEventListener("click", (e) => { if (e.target === bulkModal) bulkModal.classList.remove("show"); });
+    document.getElementById("btnBulkChoose").addEventListener("click", () => {
+      bulkModal.classList.remove("show");
+      fileBulkPicker.value = "";
+      fileBulkPicker.click();
+    });
+
+    fileBulkPicker.addEventListener("change", async (e) => {
+      const files = [...(e.target.files || [])];
+      if (!files.length) return;
+      const importMode = document.querySelector('input[name="bulkMode"]:checked').value;
+      showToast(`正在批次處理 ${files.length} 個檔案…`);
+
+      const specs = new Map();
+      const skipped = [];
+      let maxN = 0;
+      let pageFiles = 0;
+      let coverUrl = null;
+      let totalOrigBytes = 0;
+      let totalFinalBytes = 0;
+
+      try {
+        for (const f of files) {
+          const base = f.name.toLowerCase().replace(/\.[a-z0-9]+$/, "");
+          if (base === "cover") {
+            const up = await MemoryBookStore.uploadImage(f, { role: "cover" });
+            coverUrl = up.url;
+            totalOrigBytes += up.origBytes || 0;
+            totalFinalBytes += up.finalBytes || 0;
+            continue;
+          }
+          let n, kind, side = null, m;
+          if ((m = base.match(/^(?:picture|background)\s*0*(\d+)$/))) {
+            kind = "bg"; n = +m[1];
+          } else if ((m = base.match(/^page\s*0*(\d+)\s*[-_ ]\s*(left|right|[12ablr])$/))) {
+            kind = "portrait"; n = +m[1]; side = /^(1|a|l|left)$/.test(m[2]) ? "left" : "right";
+          } else if ((m = base.match(/^page\s*0*(\d+)$/))) {
+            kind = "span"; n = +m[1];
+          } else {
+            skipped.push(f.name); continue;
+          }
+          if (!Number.isFinite(n) || n < 1) { skipped.push(f.name); continue; }
+
+          const role = kind === "bg" ? "stamp" : kind === "span" ? "spread" : "page";
+          const up = await MemoryBookStore.uploadImage(f, { role });
+          totalOrigBytes += up.origBytes || 0;
+          totalFinalBytes += up.finalBytes || 0;
+          const spec = specs.get(n) || {};
+          specs.set(n, spec);
+          if (kind === "bg") spec.bg = up.url;
+          else if (kind === "span") { spec.span = up.url; spec.spanW = up.w; spec.spanH = up.h; }
+          else spec[side] = up.url;
+          if (n > maxN) maxN = n;
+          pageFiles++;
+        }
+
+        if (!coverUrl && !pageFiles) {
+          showToast("沒有符合命名規則的圖片檔案", "err");
+          return;
+        }
+
+        if (coverUrl) {
+          book.meta.coverImg = coverUrl;
+        }
+
+        if (pageFiles) {
+          if (importMode === "rebuild") {
+            const pages = [];
+            for (let n = 1; n <= maxN; n++) {
+              const spec = specs.get(n) || {};
+              const [left, right] = MemoryBookStore.createBlankSpread(book.meta.defaultStampImg);
+              if (spec.left || spec.right) {
+                left.layout = "single";
+                if (spec.left) left.img = spec.left;
+                if (spec.right) right.img = spec.right;
+              } else if (spec.span) {
+                left.layout = "double";
+                left.spanImg = spec.span;
+                left.spanW = spec.spanW;
+                left.spanH = spec.spanH;
+              }
+              if (spec.bg) left.bg = spec.bg;
+              pages.push(left, right);
+            }
+            book.pages = pages;
+            selectedSpread = 0;
+          } else {
+            // 僅更新對應頁碼，若超出目前頁數則自動補齊空白頁
+            while (spreadCount() < maxN) {
+              book.pages.push(...MemoryBookStore.createBlankSpread(book.meta.defaultStampImg));
+            }
+            for (const [n, spec] of specs.entries()) {
+              const { left, right } = getSpreadPair(n - 1);
+              if (spec.left || spec.right) {
+                left.layout = "single";
+                if (spec.left) left.img = spec.left;
+                if (spec.right) right.img = spec.right;
+              } else if (spec.span) {
+                left.layout = "double";
+                left.spanImg = spec.span;
+                left.spanW = spec.spanW;
+                left.spanH = spec.spanH;
+              }
+              if (spec.bg) left.bg = spec.bg;
+            }
+          }
+        }
+
+        markDirty(true);
+        renderAll();
+        const totalCount = pageFiles + (coverUrl ? 1 : 0);
+        let summary = `批次匯入 ${totalCount} 張圖完成`;
+        if (totalOrigBytes > totalFinalBytes && totalOrigBytes > 0) {
+          const pct = Math.max(1, Math.round((1 - totalFinalBytes / totalOrigBytes) * 100));
+          summary += `（${MemoryBookStore.formatBytes(totalOrigBytes)} → ${MemoryBookStore.formatBytes(totalFinalBytes)}，省 ${pct}%）`;
+        }
+        if (skipped.length) summary += `，略過 ${skipped.length} 個不符命名檔`;
+        showToast(summary + "，請按「儲存並發佈」", "ok");
+      } catch (err) {
+        showToast("批次匯入發生錯誤：" + err.message, "err");
+      }
+    });
+
+    // 離頁未儲存保護
+    window.addEventListener("beforeunload", (e) => {
+      if (dirty) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    });
+
+    // ===== 啟動初始化 =====
+    async function init() {
+      const { mode, data } = await MemoryBookStore.loadBook();
+      book = data;
+      updateModeBadge(mode);
+      renderAll();
+    }
+    init();
+  })();
+  </script>
+</body>
+</html>

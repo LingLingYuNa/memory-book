@@ -1,0 +1,12 @@
+{
+  "name": "memory-book-dual",
+  "version": "2.0.0",
+  "description": "Memory Book 雙端架構：前台 3D 翻頁展示端 + 後臺視覺化編輯端",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
