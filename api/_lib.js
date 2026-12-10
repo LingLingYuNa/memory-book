@@ -20,7 +20,11 @@ const ALLOWED_IMAGE_EXT = {
 };
 
 function isBlobConfigured() {
-  return Boolean(process.env.BLOB_READ_WRITE_TOKEN && process.env.BLOB_READ_WRITE_TOKEN.trim());
+  // 同時支援新版 Vercel Blob OIDC（注入 BLOB_STORE_ID）與傳統 Token（BLOB_READ_WRITE_TOKEN）
+  return Boolean(
+    (process.env.BLOB_READ_WRITE_TOKEN && process.env.BLOB_READ_WRITE_TOKEN.trim()) ||
+    (process.env.BLOB_STORE_ID && process.env.BLOB_STORE_ID.trim())
+  );
 }
 
 function getAdminPassword() {
