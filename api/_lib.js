@@ -6,8 +6,6 @@
  * 2. 驗證環境變數 ADMIN_PASSWORD（若未設定則不強制登入）
  * 3. 安全讀取內建預設範本 data/default-book.json
  */
-const fs = require("fs");
-const path = require("path");
 const crypto = require("crypto");
 
 const BOOK_BLOB_PREFIX = "memory-book/book-data-";
@@ -72,39 +70,16 @@ async function parseJsonBody(req) {
   return raw ? JSON.parse(raw) : {};
 }
 
-/** 讀取專案內建的原始預設記憶書資料 */
+/** 讀取專案內建的原始預設記憶書資料（使用靜態 require 讓 Vercel 自動打包此檔） */
+const EMBEDDED_DEFAULT_BOOK = require("../data/default-book.json");
+
 function readDefaultBook() {
-  const candidates = [
-    path.join(process.cwd(), "data", "default-book.json"),
-    path.join(__dirname, "..", "data", "default-book.json"),
-  ];
-  for (const filePath of candidates) {
-    if (fs.existsSync(filePath)) {
-      return JSON.parse(fs.readFileSync(filePath, "utf8"));
-    }
-  }
-  return {
-    version: 2,
-    updatedAt: new Date().toISOString(),
-    meta: {
-      pageTitle: "My Memory Book",
-      handTitle: "My Memory Book",
-      topLeft: "( MEMORY )",
-      topCenter: "( RECORD )",
-      topRight: "( BOOK )",
-      footerLeft: "CREATED BY JAYMEE",
-      footerRight: "©2026",
-      coverHint: "click to open",
-      coverImg: "assets/ui/default-cover.png",
-      defaultStampImg: "assets/ui/default-stamp.jpg",
-    },
-    spread: 0,
-    pages: [],
-  };
+  return JSON.parse(JSON.stringify(EMBEDDED_DEFAULT_BOOK));
 }
 
-function getBlobSdk() {
-  return require("@vercel/blob");
+/** 動態載入 ESM 版 @vercel/blob，避免 CommonJS 環境報 ERR_REQUIRE_ESM */
+async function getBlobSdk() {
+  return await import("@vercel/blob");
 }
 
 /** 從 Vercel Blob 讀取最新發佈的書本資料；若尚未發佈或未連接 Blob 則回傳預設書本 */
@@ -112,7 +87,7 @@ async function readPublishedBook() {
   if (!isBlobConfigured()) {
     return readDefaultBook();
   }
-  const { list } = getBlobSdk();
+  const { list } = await getBlobSdk();
   const { blobs } = await list({ prefix: BOOK_BLOB_PREFIX });
   if (!blobs || !blobs.length) {
     return readDefaultBook();
@@ -132,7 +107,7 @@ async function writePublishedBook(bookObj) {
   if (!isBlobConfigured()) {
     throw new Error("Vercel 尚未連結 Blob Storage（請至專案 Storage 分頁建立 Blob 並連接此專案）");
   }
-  const { put, list, del } = getBlobSdk();
+  const { put, list, del } = await getBlobSdk();
   const existing = await list({ prefix: BOOK_BLOB_PREFIX });
   const oldUrls = (existing.blobs || []).map((b) => b.url);
 
@@ -177,7 +152,7 @@ async function uploadImageToBlob(filename, dataUrl) {
       .slice(0, 24) || "img";
   const key = `${IMAGE_BLOB_PREFIX}${Date.now()}-${safeBase}.${info.ext}`;
 
-  const { put } = getBlobSdk();
+  const { put } = await getBlobSdk();
   const blob = await put(key, buffer, {
     access: "public",
     addRandomSuffix: true,
