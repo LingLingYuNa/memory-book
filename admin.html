@@ -1346,11 +1346,15 @@
       btnPublish.disabled = true;
       btnPublishText.textContent = "發佈中…";
       try {
-        const res = await MemoryBookStore.saveBook(book);
+        const res = await MemoryBookStore.saveBook(book, {
+          onUploadProgress: (done, total) => {
+            btnPublishText.textContent = `上傳圖片 ${done}/${total}…`;
+          },
+        });
         book = res.data;
         updateModeBadge(res.mode, res.env);
         markDirty(false);
-        updateSavedTimestamp();
+        renderAll();
         const successMsg =
           res.mode === "vercel-blob"
             ? "已發佈至 Vercel 雲端，所有裝置重整前台即可即時同步！"

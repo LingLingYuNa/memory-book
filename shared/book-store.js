@@ -287,13 +287,80 @@
     return { mode: env.mode, env, data: getEmbeddedDefault() };
   }
 
+  /** 將已為 DataURL 的圖片字串直接上傳至伺服器/Vercel Blob，回傳輕量 URL */
+  async function uploadDataUrl(dataUrl, filename = "image.webp") {
+    const res = await fetch("/api/upload", {
+      method: "POST",
+      headers: buildAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ filename, dataUrl }),
+    });
+    if (res.status === 401) {
+      setAdminPassword("");
+      const err = new Error("請先輸入正確的後臺密碼");
+      err.code = "UNAUTHORIZED";
+      throw err;
+    }
+    if (res.status === 413) {
+      throw new Error("單張圖片超過雲端上傳上限（4MB），請開啟自動壓縮後重新上傳該張圖片");
+    }
+    if (!res.ok) {
+      const errJson = await res.json().catch(() => null);
+      throw new Error((errJson && errJson.error) || `圖片上傳失敗 (${res.status})`);
+    }
+    const uploaded = await res.json();
+    return uploaded.url;
+  }
+
+  /**
+   * 發佈前掃描整本書：若仍有內嵌 DataURL 圖片（例如從 JSON 備份還原或離線暫存），
+   * 自動逐張上傳至雲端/伺服器並替換為短 URL，避免 PUT /api/book 超過 Vercel 4.5MB 請求上限。
+   */
+  async function migrateEmbeddedImages(cleanBook, onProgress) {
+    const tasks = [];
+    const collect = (holder, key, name) => {
+      if (holder && typeof holder[key] === "string" && holder[key].startsWith("data:image/")) {
+        tasks.push({ holder, key, name });
+      }
+    };
+    collect(cleanBook.meta, "coverImg", "cover.webp");
+    collect(cleanBook.meta, "defaultStampImg", "default-stamp.webp");
+    cleanBook.pages.forEach((p, idx) => {
+      const sp = Math.floor(idx / 2) + 1;
+      collect(p, "spanImg", `page${sp}.webp`);
+      collect(p, "img", `page${sp}-${idx % 2 === 0 ? "left" : "right"}.webp`);
+      collect(p, "bg", `picture${sp}.webp`);
+    });
+    if (!tasks.length) return 0;
+
+    // 同一張重複 DataURL 只上傳一次
+    const cache = new Map();
+    for (let i = 0; i < tasks.length; i++) {
+      const t = tasks[i];
+      if (typeof onProgress === "function") {
+        onProgress(i + 1, tasks.length);
+      }
+      const raw = t.holder[t.key];
+      if (cache.has(raw)) {
+        t.holder[t.key] = cache.get(raw);
+      } else {
+        const url = await uploadDataUrl(raw, t.name);
+        cache.set(raw, url);
+        t.holder[t.key] = url;
+      }
+    }
+    return tasks.length;
+  }
+
   /** 儲存並發佈書本資料（後臺編輯端呼叫） */
-  async function saveBook(bookData) {
+  async function saveBook(bookData, options = {}) {
     const clean = normalizeBook(cloneData(bookData));
     clean.updatedAt = new Date().toISOString();
     const env = await detectEnv();
 
     if ((env.mode === "server" || env.mode === "vercel-blob") && env.writable) {
+      // 若有內嵌 DataURL（例如從備份 JSON 匯入），先自動逐張搬上雲端儲存
+      await migrateEmbeddedImages(clean, options.onUploadProgress);
+
       const res = await fetch("/api/book", {
         method: "PUT",
         headers: buildAuthHeaders({ "Content-Type": "application/json" }),
