@@ -10,6 +10,13 @@ module.exports = async function handler(req, res) {
   if (req.method === "GET") {
     try {
       const data = await readPublishedBook();
+      // 支援輕量版本檢查（?meta=1 只回傳 updatedAt，供跨裝置前景自動同步輪詢用）
+      const isMetaOnly =
+        (req.query && req.query.meta === "1") ||
+        (typeof req.url === "string" && req.url.includes("meta=1"));
+      if (isMetaOnly) {
+        return sendJson(res, 200, { updatedAt: data.updatedAt || "" });
+      }
       return sendJson(res, 200, data);
     } catch (err) {
       return sendJson(res, 500, { error: "讀取雲端書本資料失敗：" + err.message });

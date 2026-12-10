@@ -932,10 +932,29 @@
       }
     }
 
-    // 訂閱後臺發佈通知：同瀏覽器開啟前後台時自動即時更新
+    // 訂閱同瀏覽器後臺發佈通知
     MemoryBookStore.subscribeSync(() => {
       if (!animating) hydrateBook(true);
     });
+
+    // 跨裝置（全平台）自動同步檢查：切回分頁或每 15 秒比對一次雲端發佈時間戳
+    let checkingRemote = false;
+    async function checkRemoteUpdate() {
+      if (checkingRemote || animating || document.hidden) return;
+      checkingRemote = true;
+      try {
+        const remoteUpdatedAt = await MemoryBookStore.fetchRemoteUpdatedAt();
+        if (remoteUpdatedAt && book.updatedAt && remoteUpdatedAt !== book.updatedAt) {
+          await hydrateBook(true);
+        }
+      } finally {
+        checkingRemote = false;
+      }
+    }
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) checkRemoteUpdate();
+    });
+    setInterval(checkRemoteUpdate, 15000);
 
     hydrateBook(false);
   })();

@@ -595,6 +595,20 @@
     };
   }
 
+  /** 輕量查詢雲端或本機伺服器的最新發佈時間戳（用於跨裝置自動同步） */
+  async function fetchRemoteUpdatedAt() {
+    const env = await detectEnv();
+    if (env.mode !== "vercel-blob" && env.mode !== "server") return null;
+    try {
+      const res = await fetch("/api/book?meta=1&t=" + Date.now(), { cache: "no-store" });
+      if (!res.ok) return null;
+      const json = await res.json();
+      return json && json.updatedAt ? json.updatedAt : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /** 產生靜態網站發佈用的 book-data.js 檔案字串 */
   function buildStaticDataJs(bookData) {
     const clean = normalizeBook(cloneData(bookData));
@@ -629,6 +643,7 @@
     readFileAsDataURL,
     getImageDims,
     subscribeSync,
+    fetchRemoteUpdatedAt,
     buildStaticDataJs,
   };
 })(window);

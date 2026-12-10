@@ -126,6 +126,9 @@ async function handleApi(req, res, pathname) {
   if (req.method === "GET" && pathname === "/api/book") {
     try {
       const data = readBookData();
+      if (req.url && req.url.includes("meta=1")) {
+        return sendJson(res, 200, { updatedAt: data.updatedAt || "" });
+      }
       return sendJson(res, 200, data);
     } catch (err) {
       return sendJson(res, 500, { error: "讀取書本資料失敗：" + err.message });
