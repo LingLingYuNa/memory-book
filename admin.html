@@ -59,10 +59,13 @@
     font-size:12px; font-weight:600; white-space:nowrap;
   }
   .mode-badge .dot{ width:8px; height:8px; border-radius:50%; }
-  .mode-badge.server{ background:var(--ok-soft); color:var(--ok); }
-  .mode-badge.server .dot{ background:var(--ok); }
-  .mode-badge.local{ background:var(--warn-soft); color:var(--warn); }
-  .mode-badge.local .dot{ background:var(--warn); }
+  .mode-badge.server, .mode-badge.vercel-blob{ background:var(--ok-soft); color:var(--ok); }
+  .mode-badge.server .dot, .mode-badge.vercel-blob .dot{ background:var(--ok); }
+  .mode-badge.local, .mode-badge.vercel-readonly{ background:var(--warn-soft); color:var(--warn); }
+  .mode-badge.local .dot, .mode-badge.vercel-readonly .dot{ background:var(--warn); }
+  .mode-badge.vercel-readonly{ cursor:pointer; }
+
+  .auth-error{ color:var(--danger); font-size:12.5px; margin-top:8px; min-height:18px; }
 
   .header-actions{ display:flex; align-items:center; gap:10px; }
 
@@ -487,6 +490,8 @@
 
       <a class="btn" id="btnPreviewFront" href="index.html" target="_blank" rel="noopener">預覽前台 ↗</a>
 
+      <button class="btn btn-sm btn-ghost" id="btnLogoutAdmin" style="display:none;" title="鎖定後臺並清除本次密碼">鎖定</button>
+
       <button class="btn btn-primary" id="btnPublish" title="快捷鍵 Ctrl + S">
         <span class="dirty-dot" id="dirtyDot"></span>
         <span id="btnPublishText">儲存並發佈</span>
@@ -708,6 +713,25 @@
     </div>
   </div>
 
+  <!-- 後臺管理員密碼驗證彈窗（於 Vercel 設定 ADMIN_PASSWORD 時自動啟用） -->
+  <div class="modal-overlay" id="authModal">
+    <div class="modal" role="dialog" aria-modal="true" style="width:min(400px, 100%);">
+      <h3>後臺管理員驗證</h3>
+      <p>此網站已啟用後臺編輯保護，請輸入在 Vercel 環境變數設定的 <code>ADMIN_PASSWORD</code> 以解鎖編輯與發佈功能。</p>
+      <form id="authForm">
+        <div class="form-group" style="margin-bottom:6px;">
+          <label for="authPasswordInput">管理員密碼</label>
+          <input class="form-control" id="authPasswordInput" type="password" autocomplete="current-password" placeholder="請輸入後臺密碼" required>
+        </div>
+        <div class="auth-error" id="authErrorText"></div>
+        <div class="modal-actions">
+          <a class="btn" href="index.html">回前台展示端</a>
+          <button class="btn btn-primary" type="submit" id="btnAuthSubmit">驗證並進入</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
 
   <!-- 載入靜態資料備援與共用資料存取層 -->
@@ -753,8 +777,15 @@
     const fileBulkPicker = document.getElementById("fileBulkPicker");
     const fileJsonPicker = document.getElementById("fileJsonPicker");
     const bulkModal = document.getElementById("bulkModal");
+    const authModal = document.getElementById("authModal");
+    const authForm = document.getElementById("authForm");
+    const authPasswordInput = document.getElementById("authPasswordInput");
+    const authErrorText = document.getElementById("authErrorText");
+    const btnAuthSubmit = document.getElementById("btnAuthSubmit");
+    const btnLogoutAdmin = document.getElementById("btnLogoutAdmin");
     const toolsMenu = document.getElementById("toolsMenu");
     const toastEl = document.getElementById("toast");
+    let currentEnv = { mode: "local", writable: false, authRequired: false };
 
     let toastTimer = null;
     function showToast(msg, type = "") {
@@ -792,16 +823,76 @@
       }
     }
 
-    function updateModeBadge(mode) {
+    function updateModeBadge(mode, env) {
       currentMode = mode;
+      if (env) currentEnv = env;
       modeBadge.className = "mode-badge " + mode;
-      if (mode === "server") {
-        modeBadgeText.textContent = "伺服器同步模式";
-        modeBadge.title = "已連線至本地 Node 伺服器，發佈後將真實寫入磁碟並同步至所有前台裝置";
+      btnLogoutAdmin.style.display = currentEnv.authRequired ? "inline-flex" : "none";
+
+      if (mode === "vercel-blob") {
+        modeBadgeText.textContent = "Vercel 雲端同步";
+        modeBadge.title = "已連結 Vercel Blob，按「儲存並發佈」後所有手機與電腦即時同步更新";
+      } else if (mode === "server") {
+        modeBadgeText.textContent = "本機伺服器同步";
+        modeBadge.title = "已連線至本機 Node 伺服器，發佈後將寫入磁碟並同步至前台";
+      } else if (mode === "vercel-readonly") {
+        modeBadgeText.textContent = "尚未連結 Blob（點此看步驟）";
+        modeBadge.title = "已部署於 Vercel，但尚未建立 Blob Storage，點此查看開啟跨裝置同步步驟";
       } else {
         modeBadgeText.textContent = "本機離線模式";
         modeBadge.title = "目前為純前端模式，發佈將存於此瀏覽器 IndexedDB，並可隨時匯出靜態檔";
       }
+    }
+
+    modeBadge.addEventListener("click", () => {
+      if (currentMode === "vercel-readonly") {
+        alert(
+          "尚未偵測到 Vercel Blob Storage，目前修改只會暫存在這台瀏覽器。\n\n" +
+          "開啟所有裝置即時同步只要 3 步：\n" +
+          "1. 進到 Vercel 專案頁 → 上方 Storage → Create Database → 選 Blob (Public)\n" +
+          "2. 建好後點 Connect to Project 連結本專案\n" +
+          "3. 到 Deployments 點最新一筆右側「⋯」→ Redeploy 即可完成！"
+        );
+      }
+    });
+
+    function openAuthModal(msg = "") {
+      authErrorText.textContent = msg;
+      authPasswordInput.value = "";
+      authModal.classList.add("show");
+      setTimeout(() => authPasswordInput.focus(), 60);
+    }
+
+    authForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const pwd = authPasswordInput.value;
+      if (!pwd) return;
+      btnAuthSubmit.disabled = true;
+      btnAuthSubmit.textContent = "驗證中…";
+      authErrorText.textContent = "";
+      try {
+        await MemoryBookStore.verifyAdminPassword(pwd);
+        authModal.classList.remove("show");
+        showToast("後臺驗證成功！", "ok");
+      } catch (err) {
+        authErrorText.textContent = err.message || "密碼錯誤，請再試一次";
+      } finally {
+        btnAuthSubmit.disabled = false;
+        btnAuthSubmit.textContent = "驗證並進入";
+      }
+    });
+
+    btnLogoutAdmin.addEventListener("click", () => {
+      MemoryBookStore.setAdminPassword("");
+      openAuthModal("已鎖定後臺，請重新輸入密碼以繼續編輯。");
+    });
+
+    function handleAuthError(err) {
+      if (err && err.code === "UNAUTHORIZED") {
+        openAuthModal(err.message || "請先驗證後臺管理員密碼");
+        return true;
+      }
+      return false;
     }
 
     // 載入並記憶圖片壓縮等級
@@ -843,7 +934,7 @@
         renderAll();
         showToast(formatCompressSummary(uploaded.origBytes, uploaded.finalBytes, uploaded.compressed), "ok");
       } catch (err) {
-        showToast(err.message || "圖片上傳失敗", "err");
+        if (!handleAuthError(err)) showToast(err.message || "圖片上傳失敗", "err");
       }
     });
 
@@ -867,7 +958,7 @@
           renderAll();
           showToast(formatCompressSummary(uploaded.origBytes, uploaded.finalBytes, uploaded.compressed), "ok");
         } catch (err) {
-          showToast(err.message || "圖片處理失敗", "err");
+          if (!handleAuthError(err)) showToast(err.message || "圖片處理失敗", "err");
         }
       });
     }
@@ -1257,18 +1348,21 @@
       try {
         const res = await MemoryBookStore.saveBook(book);
         book = res.data;
-        updateModeBadge(res.mode);
+        updateModeBadge(res.mode, res.env);
         markDirty(false);
         updateSavedTimestamp();
-        showToast(
-          res.mode === "server"
-            ? "已發佈至伺服器，前台展示端已同步更新！"
-            : "已儲存至本機（開啟前台分頁即可預覽最新版本）",
-          "ok"
-        );
+        const successMsg =
+          res.mode === "vercel-blob"
+            ? "已發佈至 Vercel 雲端，所有裝置重整前台即可即時同步！"
+            : res.mode === "server"
+            ? "已發佈至本機伺服器，前台展示端已同步更新！"
+            : res.mode === "vercel-readonly"
+            ? "已暫存於此瀏覽器（提醒：請先於 Vercel 連結 Blob Storage 才能同步其他裝置）"
+            : "已儲存至本機（開啟前台分頁即可預覽最新版本）";
+        showToast(successMsg, "ok");
         return true;
       } catch (err) {
-        showToast("儲存失敗：" + (err.message || err), "err");
+        if (!handleAuthError(err)) showToast("儲存失敗：" + (err.message || err), "err");
         return false;
       } finally {
         btnPublish.disabled = false;
@@ -1352,7 +1446,7 @@
         renderAll();
         showToast("已還原為初始預設記憶書", "ok");
       } catch (err) {
-        showToast("還原失敗：" + err.message, "err");
+        if (!handleAuthError(err)) showToast("還原失敗：" + err.message, "err");
       }
     });
 
@@ -1478,7 +1572,7 @@
         if (skipped.length) summary += `，略過 ${skipped.length} 個不符命名檔`;
         showToast(summary + "，請按「儲存並發佈」", "ok");
       } catch (err) {
-        showToast("批次匯入發生錯誤：" + err.message, "err");
+        if (!handleAuthError(err)) showToast("批次匯入發生錯誤：" + err.message, "err");
       }
     });
 
@@ -1492,10 +1586,25 @@
 
     // ===== 啟動初始化 =====
     async function init() {
-      const { mode, data } = await MemoryBookStore.loadBook();
+      const { mode, env, data } = await MemoryBookStore.loadBook();
       book = data;
-      updateModeBadge(mode);
+      updateModeBadge(mode, env);
       renderAll();
+
+      // 若雲端啟用了 ADMIN_PASSWORD 且尚未驗證，主動彈出驗證視窗
+      if (env && env.authRequired) {
+        const savedPwd = MemoryBookStore.getAdminPassword();
+        if (!savedPwd) {
+          openAuthModal();
+        } else {
+          try {
+            await MemoryBookStore.verifyAdminPassword(savedPwd);
+          } catch (_) {
+            MemoryBookStore.setAdminPassword("");
+            openAuthModal("先前的驗證已失效，請重新輸入後臺密碼");
+          }
+        }
+      }
     }
     init();
   })();

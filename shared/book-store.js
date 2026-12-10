@@ -13,6 +13,7 @@
   const STORE_NAME = "kv";
   const BOOK_KEY = "published-book";
   const SYNC_CHANNEL_NAME = "memory-book-sync-v2";
+  const ADMIN_PWD_SESSION_KEY = "memory-book-admin-pwd";
 
   // 預設書本中繼資料（當資料缺欄位時補齊）
   const DEFAULT_META = {
@@ -28,7 +29,29 @@
     defaultStampImg: "assets/ui/default-stamp.jpg",
   };
 
-  let detectedMode = null; // "server" | "local"
+  let detectedEnv = null; // { mode: "vercel-blob"|"vercel-readonly"|"server"|"local", writable: bool, authRequired: bool }
+
+  function getAdminPassword() {
+    try {
+      return global.sessionStorage.getItem(ADMIN_PWD_SESSION_KEY) || "";
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function setAdminPassword(pwd) {
+    try {
+      if (pwd) global.sessionStorage.setItem(ADMIN_PWD_SESSION_KEY, pwd);
+      else global.sessionStorage.removeItem(ADMIN_PWD_SESSION_KEY);
+    } catch (_) {}
+  }
+
+  function buildAuthHeaders(extra = {}) {
+    const headers = { ...extra };
+    const pwd = getAdminPassword();
+    if (pwd) headers["x-admin-password"] = pwd;
+    return headers;
+  }
 
   /** 建立一個空白單頁物件 */
   function createBlankPage() {
@@ -158,18 +181,17 @@
     });
   }
 
-  // ===== 偵測是否有可用的後端伺服器 API =====
-  async function detectMode(force = false) {
-    if (detectedMode && !force) return detectedMode;
-    // file:// 協定一定沒有後端 API
+  // ===== 偵測執行環境（Vercel Blob / 本機伺服器 / 本機離線模式）=====
+  async function detectEnv(force = false) {
+    if (detectedEnv && !force) return detectedEnv;
     if (global.location && global.location.protocol === "file:") {
-      detectedMode = "local";
-      return detectedMode;
+      detectedEnv = { mode: "local", writable: false, authRequired: false };
+      return detectedEnv;
     }
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 1500);
-      const res = await fetch("api/health", {
+      const timer = setTimeout(() => controller.abort(), 3000);
+      const res = await fetch("/api/health?t=" + Date.now(), {
         method: "GET",
         cache: "no-store",
         signal: controller.signal,
@@ -178,29 +200,66 @@
       if (res.ok) {
         const info = await res.json();
         if (info && info.ok) {
-          detectedMode = "server";
-          return detectedMode;
+          detectedEnv = {
+            mode: info.mode || "server",
+            writable: info.writable !== false,
+            authRequired: Boolean(info.authRequired),
+          };
+          return detectedEnv;
         }
       }
     } catch (_) {
       // 無法連上 API，自動改用本機 IndexedDB 模式
     }
-    detectedMode = "local";
-    return detectedMode;
+    detectedEnv = { mode: "local", writable: false, authRequired: false };
+    return detectedEnv;
+  }
+
+  async function detectMode(force = false) {
+    const env = await detectEnv(force);
+    return env.mode;
+  }
+
+  /** 向後端驗證管理員密碼並寫入 sessionStorage */
+  async function verifyAdminPassword(password) {
+    const res = await fetch("/api/auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.ok) {
+      throw new Error(json.error || "後臺密碼不正確");
+    }
+    setAdminPassword(password);
+    return true;
+  }
+
+  function isCloudOrServerMode(env) {
+    return env.mode === "server" || env.mode === "vercel-blob" || env.mode === "vercel-readonly";
   }
 
   /** 載入目前發佈中的書本資料 */
   async function loadBook() {
-    const mode = await detectMode();
-    if (mode === "server") {
+    const env = await detectEnv();
+    if (isCloudOrServerMode(env)) {
       try {
-        const res = await fetch("api/book?t=" + Date.now(), { cache: "no-store" });
+        const res = await fetch("/api/book?t=" + Date.now(), { cache: "no-store" });
         if (res.ok) {
           const json = await res.json();
-          return { mode: "server", data: normalizeBook(json) };
+          // 若為 vercel-readonly（尚未建立 Blob），優先檢查本機暫存，否則使用雲端預設
+          if (env.mode === "vercel-readonly") {
+            try {
+              const localDraft = await idbGet(BOOK_KEY);
+              if (localDraft) {
+                return { mode: env.mode, env, data: normalizeBook(localDraft) };
+              }
+            } catch (_) {}
+          }
+          return { mode: env.mode, env, data: normalizeBook(json) };
         }
       } catch (err) {
-        console.warn("從伺服器讀取書本失敗，回退至預設資料：", err);
+        console.warn("從 API 讀取書本失敗，回退至預設資料：", err);
       }
     }
 
@@ -208,7 +267,7 @@
     try {
       const saved = await idbGet(BOOK_KEY);
       if (saved) {
-        return { mode: "local", data: normalizeBook(saved) };
+        return { mode: env.mode, env, data: normalizeBook(saved) };
       }
     } catch (err) {
       console.warn("讀取本機 IndexedDB 失敗：", err);
@@ -220,56 +279,74 @@
         const res = await fetch("data/book-data.json?t=" + Date.now(), { cache: "no-store" });
         if (res.ok) {
           const json = await res.json();
-          return { mode: "local", data: normalizeBook(json) };
+          return { mode: env.mode, env, data: normalizeBook(json) };
         }
       } catch (_) {}
     }
 
-    return { mode: "local", data: getEmbeddedDefault() };
+    return { mode: env.mode, env, data: getEmbeddedDefault() };
   }
 
   /** 儲存並發佈書本資料（後臺編輯端呼叫） */
   async function saveBook(bookData) {
     const clean = normalizeBook(cloneData(bookData));
     clean.updatedAt = new Date().toISOString();
-    const mode = await detectMode();
+    const env = await detectEnv();
 
-    if (mode === "server") {
-      const res = await fetch("api/book", {
+    if ((env.mode === "server" || env.mode === "vercel-blob") && env.writable) {
+      const res = await fetch("/api/book", {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: buildAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify(clean),
       });
+      if (res.status === 401) {
+        setAdminPassword("");
+        const err = new Error("請先輸入正確的後臺密碼");
+        err.code = "UNAUTHORIZED";
+        throw err;
+      }
       if (!res.ok) {
-        const errText = await res.text().catch(() => "");
-        throw new Error(`伺服器儲存失敗 (${res.status}) ${errText}`);
+        const errJson = await res.json().catch(() => null);
+        throw new Error((errJson && errJson.error) || `伺服器儲存失敗 (${res.status})`);
       }
       const saved = await res.json();
       notifySync("published", clean.updatedAt);
-      return { mode: "server", data: normalizeBook(saved.data || clean) };
+      return { mode: env.mode, env, data: normalizeBook(saved.data || clean) };
     }
 
-    // 本機模式寫入 IndexedDB
+    // 本機模式或尚未連結 Vercel Blob：寫入 IndexedDB
     await idbSet(BOOK_KEY, clean);
     notifySync("published", clean.updatedAt);
-    return { mode: "local", data: clean };
+    return { mode: env.mode, env, data: clean };
   }
 
   /** 還原回初始預設範本 */
   async function resetBook() {
-    const mode = await detectMode();
-    if (mode === "server") {
-      const res = await fetch("api/reset", { method: "POST" });
-      if (!res.ok) throw new Error(`伺服器還原失敗 (${res.status})`);
+    const env = await detectEnv();
+    if ((env.mode === "server" || env.mode === "vercel-blob") && env.writable) {
+      const res = await fetch("/api/reset", {
+        method: "POST",
+        headers: buildAuthHeaders(),
+      });
+      if (res.status === 401) {
+        setAdminPassword("");
+        const err = new Error("請先輸入正確的後臺密碼");
+        err.code = "UNAUTHORIZED";
+        throw err;
+      }
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => null);
+        throw new Error((errJson && errJson.error) || `伺服器還原失敗 (${res.status})`);
+      }
       const json = await res.json();
       notifySync("reset", new Date().toISOString());
-      return { mode: "server", data: normalizeBook(json.data) };
+      return { mode: env.mode, env, data: normalizeBook(json.data) };
     }
 
     await idbDelete(BOOK_KEY);
     const def = getEmbeddedDefault();
     notifySync("reset", def.updatedAt);
-    return { mode: "local", data: def };
+    return { mode: env.mode, env, data: def };
   }
 
   /** 將檔案讀成 DataURL */
@@ -432,25 +509,34 @@
 
   /**
    * 上傳圖片（內建自動壓縮）：
-   * - 伺服器模式：壓縮後傳送至 /api/upload 存入 uploads/，回傳輕量檔案 URL
-   * - 本機模式：壓縮後直接回傳 DataURL（存入 IndexedDB，省空間又順暢）
+   * - Vercel Blob / 本機伺服器模式：壓縮後傳送至 /api/upload，回傳永久 URL
+   * - 本機離線模式：壓縮後直接回傳 DataURL（存入 IndexedDB）
    */
   async function uploadImage(file, options = {}) {
     const result = await compressImage(file, options);
-    const mode = await detectMode();
+    const env = await detectEnv();
 
-    if (mode === "server") {
-      const res = await fetch("api/upload", {
+    if ((env.mode === "server" || env.mode === "vercel-blob") && env.writable) {
+      const res = await fetch("/api/upload", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: buildAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           filename: file.name || "image.webp",
           dataUrl: result.dataUrl,
         }),
       });
+      if (res.status === 401) {
+        setAdminPassword("");
+        const err = new Error("請先輸入正確的後臺密碼");
+        err.code = "UNAUTHORIZED";
+        throw err;
+      }
+      if (res.status === 413) {
+        throw new Error("單張圖片超過雲端上傳上限（4MB），請開啟上方自動壓縮功能再試");
+      }
       if (!res.ok) {
-        const errText = await res.text().catch(() => "");
-        throw new Error(`圖片上傳失敗 (${res.status}) ${errText}`);
+        const errJson = await res.json().catch(() => null);
+        throw new Error((errJson && errJson.error) || `圖片上傳失敗 (${res.status})`);
       }
       const uploaded = await res.json();
       return {
@@ -527,7 +613,11 @@
     createBlankPage,
     createBlankSpread,
     normalizeBook,
+    detectEnv,
     detectMode,
+    getAdminPassword,
+    setAdminPassword,
+    verifyAdminPassword,
     loadBook,
     saveBook,
     resetBook,

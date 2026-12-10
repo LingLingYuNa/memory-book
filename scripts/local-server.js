@@ -18,7 +18,7 @@ const crypto = require("crypto");
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || "0.0.0.0";
-const ROOT_DIR = __dirname;
+const ROOT_DIR = path.resolve(__dirname, "..");
 const DATA_DIR = path.join(ROOT_DIR, "data");
 const UPLOADS_DIR = path.join(ROOT_DIR, "uploads");
 const BOOK_JSON_PATH = path.join(DATA_DIR, "book-data.json");
@@ -110,7 +110,17 @@ function readBookData() {
 /** 處理 API 路由 */
 async function handleApi(req, res, pathname) {
   if (req.method === "GET" && pathname === "/api/health") {
-    return sendJson(res, 200, { ok: true, mode: "server", time: new Date().toISOString() });
+    return sendJson(res, 200, {
+      ok: true,
+      mode: "server",
+      writable: true,
+      authRequired: false,
+      time: new Date().toISOString(),
+    });
+  }
+
+  if (req.method === "POST" && pathname === "/api/auth") {
+    return sendJson(res, 200, { ok: true, authRequired: false });
   }
 
   if (req.method === "GET" && pathname === "/api/book") {
@@ -193,7 +203,13 @@ function serveStatic(req, res, pathname) {
   if (reqPath === "/admin" || reqPath === "/admin/") reqPath = "/admin.html";
 
   // 禁止存取伺服器原始碼或私密設定
-  if (reqPath === "/server.js" || reqPath === "/package.json" || reqPath === "/start.bat") {
+  if (
+    reqPath.startsWith("/scripts/") ||
+    reqPath.startsWith("/api/") ||
+    reqPath === "/package.json" ||
+    reqPath === "/vercel.json" ||
+    reqPath === "/start.bat"
+  ) {
     res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
     return res.end("Forbidden");
   }
