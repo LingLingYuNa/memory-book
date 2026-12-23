@@ -27,7 +27,7 @@
     min-height:100vh;
     font-family:"Helvetica Neue","Arial","PingFang TC","Microsoft JhengHei","PingFang SC",sans-serif;
     color:#3a2f22;
-    background:#efe7d4 url("assets/ui/kraft-bg.jpg") center center / cover no-repeat fixed;
+    background:#dfd0b8 url("assets/ui/wood-bg.jpg") center center / cover no-repeat fixed;
     overflow-x:hidden;
     display:flex; flex-direction:column;
   }
@@ -97,6 +97,7 @@
     display:flex; justify-content:space-between; align-items:center;
     padding:26px 40px; font-size:15px; letter-spacing:.12em; font-weight:500;
     position:relative; color:#3a2f22;
+    text-shadow:0 1px 0 rgba(255,255,255,.35);
   }
   .topbar .center{ position:absolute; left:50%; transform:translateX(-50%); }
 
@@ -268,7 +269,7 @@
   .footer{
     display:flex; justify-content:space-between; align-items:flex-end;
     padding:0 40px 30px; font-size:13px; letter-spacing:.1em; line-height:1.5;
-    color:#3a2f22;
+    color:#3a2f22; text-shadow:0 1px 0 rgba(255,255,255,.35);
   }
   .footer .right{ font-weight:600; }
 
@@ -479,6 +480,10 @@
       cover.style.backgroundSize = "cover";
       cover.style.backgroundPosition = "center";
       cover.style.backgroundRepeat = "no-repeat";
+
+      // 套用展示背景底圖（預設為木紋桌面，亦可於後臺自訂切換）
+      const bgSrc = m.bgImg || MemoryBookStore.DEFAULT_META.bgImg;
+      document.body.style.backgroundImage = `url("${bgSrc}")`;
     }
 
     /** 跨頁圖片精準裁切（將一張大圖無縫分為左頁與右頁） */

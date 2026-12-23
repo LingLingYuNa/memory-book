@@ -379,6 +379,19 @@
     color:rgba(58,47,34,.55); pointer-events:none;
     text-shadow:0 1px 2px rgba(255,255,255,.7);
   }
+  .bg-preview-box{
+    width:100%; max-width:420px; height:150px; border-radius:14px;
+    border:1.5px solid var(--border); background:#dfd0b8 center / cover no-repeat;
+    cursor:pointer; position:relative; overflow:hidden;
+    box-shadow:0 10px 24px rgba(45,35,24,.10);
+    transition:box-shadow .15s, border-color .15s;
+  }
+  .bg-preview-box.dragover{ border-color:var(--accent); box-shadow:0 0 0 3px rgba(184,93,56,.25); }
+  .bg-preview-box .bg-badge{
+    position:absolute; left:12px; bottom:10px;
+    background:rgba(36,28,20,.65); color:#fff; padding:4px 10px;
+    border-radius:999px; font-size:11px; font-weight:600;
+  }
 
   /* 彈窗 Modal */
   .modal-overlay{
@@ -682,6 +695,31 @@
             </div>
           </div>
         </div>
+
+        <!-- 展示背景材質設定 -->
+        <div class="panel">
+          <div class="panel-head" style="margin-bottom:14px;">
+            <div>
+              <h2>前台桌面背景材質</h2>
+              <div class="desc">可切換內建木紋桌面、復古牛皮紙，或直接點擊／拖曳上傳任意背景圖</div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap;">
+            <div class="bg-preview-box" id="bgDropZone" title="點擊或拖曳圖片更換前台背景">
+              <span class="bg-badge">目前前台背景預覽</span>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn btn-sm" id="btnUseWoodBg" type="button">木紋桌面（預設）</button>
+                <button class="btn btn-sm" id="btnUseKraftBg" type="button">復古牛皮紙</button>
+                <button class="btn btn-sm btn-primary" id="btnUploadBg" type="button">上傳自訂背景圖</button>
+              </div>
+              <div style="font-size:12px;color:var(--muted);">
+                切換或上傳後按右上角「儲存並發佈」，所有手機與電腦的前台背景就會即時同步更新。
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
     </main>
   </div>
@@ -772,6 +810,7 @@
     const optLayoutSingle = document.getElementById("optLayoutSingle");
     const coverDropZone = document.getElementById("coverDropZone");
     const coverHintPreview = document.getElementById("coverHintPreview");
+    const bgDropZone = document.getElementById("bgDropZone");
 
     const fileSinglePicker = document.getElementById("fileSinglePicker");
     const fileBulkPicker = document.getElementById("fileBulkPicker");
@@ -1194,6 +1233,7 @@
       document.getElementById("metaFooterRight").value = m.footerRight || "";
       coverHintPreview.textContent = m.coverHint || "click to open";
       coverDropZone.style.backgroundImage = `url("${m.coverImg || MemoryBookStore.DEFAULT_META.coverImg}")`;
+      bgDropZone.style.backgroundImage = `url("${m.bgImg || MemoryBookStore.DEFAULT_META.bgImg}")`;
     }
 
     function renderAll() {
@@ -1321,6 +1361,26 @@
       markDirty(true);
       renderBookSettings();
       showToast("已恢復預設封面圖");
+    });
+
+    // ===== 前台桌面背景材質切換與上傳 =====
+    function handleBgUploaded(u) {
+      book.meta.bgImg = u.url;
+    }
+    bgDropZone.addEventListener("click", () => pickImage(handleBgUploaded, "bg"));
+    document.getElementById("btnUploadBg").addEventListener("click", () => pickImage(handleBgUploaded, "bg"));
+    bindImageDrop(bgDropZone, handleBgUploaded, "bg");
+    document.getElementById("btnUseWoodBg").addEventListener("click", () => {
+      book.meta.bgImg = "assets/ui/wood-bg.jpg";
+      markDirty(true);
+      renderBookSettings();
+      showToast("已切換為木紋桌面背景（記得按儲存並發佈）");
+    });
+    document.getElementById("btnUseKraftBg").addEventListener("click", () => {
+      book.meta.bgImg = "assets/ui/kraft-bg.jpg";
+      markDirty(true);
+      renderBookSettings();
+      showToast("已切換為復古牛皮紙背景（記得按儲存並發佈）");
     });
 
     const metaFieldBindings = [

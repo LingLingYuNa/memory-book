@@ -26,6 +26,7 @@
     footerRight: "©2026",
     coverHint: "click to open",
     coverImg: "assets/ui/default-cover.png",
+    bgImg: "assets/ui/wood-bg.jpg",
     defaultStampImg: "assets/ui/default-stamp.jpg",
   };
 
@@ -323,6 +324,7 @@
       }
     };
     collect(cleanBook.meta, "coverImg", "cover.webp");
+    collect(cleanBook.meta, "bgImg", "background.webp");
     collect(cleanBook.meta, "defaultStampImg", "default-stamp.webp");
     cleanBook.pages.forEach((p, idx) => {
       const sp = Math.floor(idx / 2) + 1;
@@ -438,10 +440,10 @@
 
   // ===== 圖片自動壓縮設定（依用途自動套用合理解析度上限）=====
   const COMPRESS_PRESETS = {
-    balanced: { label: "標準畫質（推薦）", quality: 0.84, maxSide: { spread: 2000, page: 1400, cover: 1400, stamp: 900 } },
-    high:     { label: "高畫質保留",       quality: 0.92, maxSide: { spread: 2600, page: 1800, cover: 1800, stamp: 1200 } },
-    compact:  { label: "極致輕量",         quality: 0.75, maxSide: { spread: 1400, page: 1000, cover: 1000, stamp: 700 } },
-    off:      { label: "關閉（保留原圖）", quality: 1,    maxSide: { spread: 99999, page: 99999, cover: 99999, stamp: 99999 } },
+    balanced: { label: "標準畫質（推薦）", quality: 0.84, maxSide: { spread: 2000, page: 1400, cover: 1400, stamp: 900, bg: 2000 } },
+    high:     { label: "高畫質保留",       quality: 0.92, maxSide: { spread: 2600, page: 1800, cover: 1800, stamp: 1200, bg: 2600 } },
+    compact:  { label: "極致輕量",         quality: 0.75, maxSide: { spread: 1400, page: 1000, cover: 1000, stamp: 700, bg: 1600 } },
+    off:      { label: "關閉（保留原圖）", quality: 1,    maxSide: { spread: 99999, page: 99999, cover: 99999, stamp: 99999, bg: 99999 } },
   };
   const COMPRESS_PREF_KEY = "memory-book-compress-preset";
 
