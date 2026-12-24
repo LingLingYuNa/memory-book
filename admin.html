@@ -134,13 +134,13 @@
     display:flex; flex-direction:column; min-height:0;
   }
   .nav-tabs{
-    display:grid; grid-template-columns:1fr 1fr; gap:6px;
-    padding:12px 14px; border-bottom:1px solid var(--border);
+    display:grid; grid-template-columns:repeat(3, 1fr); gap:6px;
+    padding:12px 12px; border-bottom:1px solid var(--border);
   }
   .nav-tab{
     border:1px solid transparent; background:transparent; color:var(--muted);
-    padding:9px 10px; border-radius:10px; font-size:13px; font-weight:600;
-    cursor:pointer; font-family:inherit; transition:all .15s;
+    padding:9px 6px; border-radius:10px; font-size:12.5px; font-weight:600;
+    cursor:pointer; font-family:inherit; transition:all .15s; white-space:nowrap;
   }
   .nav-tab.active{
     background:var(--surface-2); color:var(--ink); border-color:var(--border);
@@ -387,10 +387,120 @@
     transition:box-shadow .15s, border-color .15s;
   }
   .bg-preview-box.dragover{ border-color:var(--accent); box-shadow:0 0 0 3px rgba(184,93,56,.25); }
-  .bg-preview-box .bg-badge{
-    position:absolute; left:12px; bottom:10px;
-    background:rgba(36,28,20,.65); color:#fff; padding:4px 10px;
-    border-radius:999px; font-size:11px; font-weight:600;
+
+  /* ===== 獨立背景編輯器 ===== */
+  .live-stage-preview{
+    position:relative; width:100%; aspect-ratio:16 / 9; max-height:360px;
+    border-radius:16px; overflow:hidden;
+    border:1.5px solid var(--border);
+    box-shadow:0 14px 34px rgba(45,35,24,.14);
+    display:flex; flex-direction:column; justify-content:space-between;
+    padding:14px 20px; cursor:pointer;
+    user-select:none;
+  }
+  .live-stage-preview.dragover{
+    border-color:var(--accent); box-shadow:0 0 0 4px rgba(184,93,56,.28);
+  }
+  .live-bg-layer{
+    position:absolute; inset:-24px; z-index:0; pointer-events:none;
+    background:#dfd0b8 center center / cover no-repeat;
+    transition:filter .15s ease;
+  }
+  .live-bg-overlay{
+    position:absolute; inset:0; z-index:1; pointer-events:none;
+    background:#241c14; opacity:0;
+  }
+  .live-hand-title{
+    position:absolute; right:8%; top:11%; z-index:2; pointer-events:none;
+    font-family:"Bradley Hand","Marker Felt","Noteworthy","Comic Sans MS",cursive;
+    font-weight:700; font-size:clamp(22px, 3.6vw, 44px); opacity:.72;
+    transform:rotate(-4deg); transform-origin:top right; line-height:1.05;
+    max-width:52%; text-align:right; word-break:break-word;
+  }
+  .live-topbar, .live-footer{
+    position:relative; z-index:3; pointer-events:none;
+    display:flex; justify-content:space-between; align-items:center;
+    font-size:10px; letter-spacing:.12em; font-weight:600;
+  }
+  .live-book-wrap{
+    position:relative; z-index:3; flex:1; pointer-events:none;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .live-mini-book{
+    width:46%; aspect-ratio:860 / 560;
+    border-radius:10px; background:#f2f1ef;
+    box-shadow:0 16px 32px rgba(20,20,50,.28);
+    overflow:hidden; display:flex; position:relative;
+    transform:translateX(-12%);
+  }
+  .live-mini-book img{ width:100%; height:100%; object-fit:cover; display:block; }
+  .live-mini-book::after{
+    content:""; position:absolute; top:0; bottom:0; left:50%; width:1px;
+    background:rgba(0,0,0,.12);
+  }
+  .live-drag-hint{
+    position:absolute; left:14px; bottom:34px; z-index:4;
+    background:rgba(36,28,20,.62); color:#fff;
+    padding:4px 10px; border-radius:999px; font-size:11px; font-weight:600;
+    opacity:0; transition:opacity .18s; pointer-events:none;
+  }
+  .live-stage-preview:hover .live-drag-hint{ opacity:1; }
+
+  .seg-tabs{
+    display:inline-flex; background:var(--surface-2); padding:4px;
+    border-radius:11px; border:1px solid var(--border); gap:4px;
+  }
+  .seg-btn{
+    border:none; background:transparent; color:var(--muted);
+    padding:7px 14px; border-radius:8px; font-size:13px; font-weight:600;
+    cursor:pointer; font-family:inherit; transition:all .15s;
+  }
+  .seg-btn.active{
+    background:var(--surface); color:var(--ink);
+    box-shadow:0 2px 6px rgba(45,35,24,.09);
+  }
+
+  .bg-controls-grid{
+    display:grid; grid-template-columns:1fr 1fr; gap:20px; align-items:start;
+  }
+  .swatch-row{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .swatch-btn{
+    width:32px; height:32px; border-radius:9px;
+    border:2px solid var(--border); cursor:pointer;
+    transition:transform .14s, border-color .14s;
+  }
+  .swatch-btn:hover{ transform:scale(1.08); border-color:var(--accent); }
+  .grad-preset-btn{
+    padding:6px 11px; border-radius:9px; border:1.5px solid var(--border);
+    font-size:12px; font-weight:600; cursor:pointer; color:#fff;
+    text-shadow:0 1px 2px rgba(0,0,0,.35); font-family:inherit;
+    transition:transform .14s, border-color .14s;
+  }
+  .grad-preset-btn:hover{ transform:translateY(-1px); border-color:var(--accent); }
+
+  .slider-group{ display:flex; flex-direction:column; gap:6px; margin-bottom:14px; }
+  .slider-head{
+    display:flex; justify-content:space-between; align-items:center;
+    font-size:12.5px; font-weight:700; color:var(--ink);
+  }
+  .slider-head .val{ color:var(--accent); font-variant-numeric:tabular-nums; }
+  .slider-input{ width:100%; accent-color:var(--accent); cursor:pointer; }
+
+  .color-picker-row{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .color-input{
+    width:44px; height:36px; border:1.5px solid var(--border);
+    border-radius:9px; background:#fff; padding:2px; cursor:pointer;
+  }
+  .toggle-row{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:10px 12px; border-radius:10px;
+    background:var(--surface-2); border:1px solid var(--border);
+    font-size:13px; font-weight:600; cursor:pointer;
+  }
+  .toggle-row input{ width:17px; height:17px; accent-color:var(--accent); cursor:pointer; }
+
+  @media (max-width:960px){
+    .bg-controls-grid{ grid-template-columns:1fr; }
   }
 
   /* 彈窗 Modal */
@@ -518,7 +628,8 @@
     <aside class="sidebar">
       <div class="nav-tabs">
         <button class="nav-tab active" data-tab="spreads" id="tabSpreads">跨頁管理</button>
-        <button class="nav-tab" data-tab="settings" id="tabSettings">封面與設定</button>
+        <button class="nav-tab" data-tab="background" id="tabBackground">背景編輯</button>
+        <button class="nav-tab" data-tab="settings" id="tabSettings">封面文字</button>
       </div>
 
       <!-- 跨頁管理側邊清單 -->
@@ -530,14 +641,26 @@
         <div class="spread-list" id="spreadList"></div>
       </div>
 
+      <!-- 背景編輯側邊說明 -->
+      <div id="sidebarBackground" class="settings-nav-box" style="display:none;">
+        <div>在這裡可以自由調整前台展示端的桌面背景、圖片濾鏡、純色／漸層與前景文字顏色，右側畫面會即時預覽真實效果。</div>
+        <div class="tip-card">
+          <div><b>配色小技巧：</b></div>
+          <div style="margin-top:6px;">
+            • 換成<b>深色背景</b>（如星空、深胡桃木）時，記得把「前景文字顏色」點一下切換成<b>象牙白</b>，頁首頁尾與頁碼就會超清楚。<br><br>
+            • 若背景照片比較花，可以拉一點<b>模糊度（4–8px）</b>或加上 <b>15% 氛圍遮罩</b>，書本主體會更跳出來！
+          </div>
+        </div>
+      </div>
+
       <!-- 封面與設定側邊說明 -->
       <div id="sidebarSettings" class="settings-nav-box" style="display:none;">
         <div>這裡可以調整前台展示端顯示的所有文字標語、手寫大標題、作者署名與書本封面照片。</div>
         <div class="tip-card">
           <div><b>雙端同步小提醒：</b></div>
           <div style="margin-top:6px;">
-            • 使用 <code>node server.js</code> 啟動時，按下「儲存並發佈」會直接寫入伺服器檔案，所有裝置打開前台都會即時更新。<br><br>
-            • 直接雙擊開啟 HTML 時，系統會存入本機 IndexedDB，同瀏覽器打開前台一樣會同步；若要發佈到靜態網站，可點上方「匯出靜態 book-data.js」覆蓋原檔即可。
+            • 雲端同步模式（Vercel Blob）或本機伺服器下，按右上角「儲存並發佈」後，所有手機與電腦都會即時同步最新外觀。<br><br>
+            • 純離線開啟 HTML 時會存入本機 IndexedDB，並可透過「備份與發佈」隨時匯出備份檔。
           </div>
         </div>
       </div>
@@ -633,12 +756,193 @@
         </div>
       </section>
 
-      <!-- 視圖 2：封面與書本外觀設定 -->
+      <!-- 視圖 2：獨立背景編輯器（所見即所得即時預覽） -->
+      <section id="viewBackgroundEditor" style="display:none;flex-direction:column;gap:20px;">
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>前台背景編輯器</h2>
+              <div class="desc">即時預覽背景與書本搭配效果 · 可直接點擊或拖曳圖片至預覽框更換桌布</div>
+            </div>
+            <div class="panel-actions">
+              <button class="btn btn-sm" id="btnResetBgAll" type="button">恢復預設木紋</button>
+            </div>
+          </div>
+
+          <!-- 即時前台迷你預覽舞台 -->
+          <div class="live-stage-preview" id="liveStagePreview" title="點擊或拖曳圖片更換背景">
+            <div class="live-bg-layer" id="liveBgLayer"></div>
+            <div class="live-bg-overlay" id="liveBgOverlay"></div>
+            <div class="live-hand-title" id="liveHandTitle">My Memory Book</div>
+            <div class="live-topbar" id="liveTopbar">
+              <span id="liveTopLeft">( MEMORY )</span>
+              <span id="liveTopCenter">( RECORD )</span>
+              <span id="liveTopRight">( BOOK )</span>
+            </div>
+            <div class="live-book-wrap">
+              <div class="live-mini-book" id="liveMiniBook"></div>
+            </div>
+            <div class="live-footer" id="liveFooter">
+              <span id="liveFooterLeft">CREATED BY JAYMEE</span>
+              <span>01 — 01</span>
+              <span id="liveFooterRight">©2026</span>
+            </div>
+            <span class="live-drag-hint">點擊或拖曳圖片即可替換背景</span>
+          </div>
+        </div>
+
+        <div class="bg-controls-grid">
+          <!-- 左卡：背景來源（圖片 / 純色 / 漸層） -->
+          <div class="panel">
+            <div class="panel-head" style="margin-bottom:14px;">
+              <div>
+                <h2>背景材質與色彩</h2>
+                <div class="desc">選擇背景類型並自訂素材</div>
+              </div>
+            </div>
+
+            <div class="seg-tabs" style="margin-bottom:18px;">
+              <button class="seg-btn active" type="button" data-bg-type="image" id="bgTypeImage">圖片材質</button>
+              <button class="seg-btn" type="button" data-bg-type="color" id="bgTypeColor">純色底色</button>
+              <button class="seg-btn" type="button" data-bg-type="gradient" id="bgTypeGradient">柔和漸層</button>
+            </div>
+
+            <!-- 圖片模式控制 -->
+            <div id="bgPanelImage">
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
+                <button class="btn btn-sm btn-primary" id="btnUploadBg" type="button">上傳自訂背景圖</button>
+                <button class="btn btn-sm" id="btnUseWoodBg" type="button">淺橡木紋</button>
+                <button class="btn btn-sm" id="btnUseKraftBg" type="button">復古牛皮紙</button>
+              </div>
+
+              <div class="form-group">
+                <label for="selectBgFit">圖片顯示方式</label>
+                <select class="form-control" id="selectBgFit">
+                  <option value="cover">滿版填滿（Cover，推薦）</option>
+                  <option value="repeat">無縫平鋪（Repeat，適合木紋／紙紋素材）</option>
+                  <option value="contain">完整顯示不裁切（Contain）</option>
+                </select>
+              </div>
+
+              <div class="slider-group">
+                <div class="slider-head">
+                  <span>背景模糊度（景深感）</span>
+                  <span class="val" id="valBgBlur">0 px</span>
+                </div>
+                <input class="slider-input" id="rangeBgBlur" type="range" min="0" max="20" step="1" value="0">
+              </div>
+
+              <div class="slider-group" style="margin-bottom:0;">
+                <div class="slider-head">
+                  <span>背景明暗亮度</span>
+                  <span class="val" id="valBgBrightness">100%</span>
+                </div>
+                <input class="slider-input" id="rangeBgBrightness" type="range" min="40" max="130" step="2" value="100">
+              </div>
+            </div>
+
+            <!-- 純色模式控制 -->
+            <div id="bgPanelColor" style="display:none;">
+              <div class="form-group">
+                <label for="inputBgColor">背景底色</label>
+                <div class="color-picker-row">
+                  <input class="color-input" id="inputBgColor" type="color" value="#dfd0b8">
+                  <span style="font-size:12.5px;color:var(--muted);" id="labelBgColorHex">#dfd0b8</span>
+                </div>
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label>精選質感色票</label>
+                <div class="swatch-row">
+                  <button class="swatch-btn" type="button" data-solid="#dfd0b8" style="background:#dfd0b8;" title="淺橡木"></button>
+                  <button class="swatch-btn" type="button" data-solid="#efe7d4" style="background:#efe7d4;" title="溫潤米紙"></button>
+                  <button class="swatch-btn" type="button" data-solid="#dce3e8" style="background:#dce3e8;" title="莫蘭迪霧藍"></button>
+                  <button class="swatch-btn" type="button" data-solid="#d7dfd5" style="background:#d7dfd5;" title="靜謐鼠尾草"></button>
+                  <button class="swatch-btn" type="button" data-solid="#3c3228" style="background:#3c3228;" title="深胡桃木"></button>
+                  <button class="swatch-btn" type="button" data-solid="#1f273b" style="background:#1f273b;" title="午夜星藍"></button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 漸層模式控制 -->
+            <div id="bgPanelGradient" style="display:none;">
+              <div class="form-grid" style="margin-bottom:8px;">
+                <div class="form-group" style="margin-bottom:6px;">
+                  <label for="inputGradFrom">漸層起始色</label>
+                  <input class="color-input" id="inputGradFrom" type="color" value="#f2e7d5">
+                </div>
+                <div class="form-group" style="margin-bottom:6px;">
+                  <label for="inputGradTo">漸層結束色</label>
+                  <input class="color-input" id="inputGradTo" type="color" value="#cbb494">
+                </div>
+              </div>
+              <div class="slider-group">
+                <div class="slider-head">
+                  <span>漸層方向角度</span>
+                  <span class="val" id="valGradAngle">155°</span>
+                </div>
+                <input class="slider-input" id="rangeGradAngle" type="range" min="0" max="360" step="5" value="155">
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label>快速套用漸層氛圍</label>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button class="grad-preset-btn" type="button" data-grad="#f2e7d5,#cbb494,155,#3a2f22" style="background:linear-gradient(155deg,#f2e7d5,#cbb494);color:#3a2f22;text-shadow:none;">暖紙晨光</button>
+                  <button class="grad-preset-btn" type="button" data-grad="#202945,#0f1322,160,#f4efe6" style="background:linear-gradient(160deg,#202945,#0f1322);">星夜深藍</button>
+                  <button class="grad-preset-btn" type="button" data-grad="#dfe7ec,#b7c7d6,145,#263442" style="background:linear-gradient(145deg,#dfe7ec,#b7c7d6);color:#263442;text-shadow:none;">霧嵐青藍</button>
+                  <button class="grad-preset-btn" type="button" data-grad="#3f3329,#1e1813,160,#f3eadc" style="background:linear-gradient(160deg,#3f3329,#1e1813);">書房胡桃</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 右卡：氛圍遮罩與前景文字配色 -->
+          <div class="panel">
+            <div class="panel-head" style="margin-bottom:14px;">
+              <div>
+                <h2>氛圍遮罩與文字配色</h2>
+                <div class="desc">讓背景與標題、頁首頁尾維持高雅可讀性</div>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>氛圍疊色遮罩（可壓暗或柔化花俏背景）</label>
+              <div class="color-picker-row">
+                <input class="color-input" id="inputOverlayColor" type="color" value="#241c14">
+                <button class="btn btn-sm" type="button" data-overlay="#241c14">暖黑遮罩</button>
+                <button class="btn btn-sm" type="button" data-overlay="#fbf9f5">柔白霧面</button>
+              </div>
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-head">
+                <span>遮罩濃度</span>
+                <span class="val" id="valOverlayOpacity">0%</span>
+              </div>
+              <input class="slider-input" id="rangeOverlayOpacity" type="range" min="0" max="70" step="2" value="0">
+            </div>
+
+            <div class="form-group">
+              <label for="inputTextColor">前景文字顏色（頁首、頁尾、頁碼與大標題）</label>
+              <div class="color-picker-row">
+                <input class="color-input" id="inputTextColor" type="color" value="#3a2f22">
+                <button class="btn btn-sm" type="button" data-text-color="#3a2f22">深墨褐（配淺底）</button>
+                <button class="btn btn-sm" type="button" data-text-color="#f7f3eb">象牙白（配深底）</button>
+              </div>
+            </div>
+
+            <label class="toggle-row" for="toggleShowHandTitle">
+              <span>顯示背景右上角「手寫大標題」</span>
+              <input id="toggleShowHandTitle" type="checkbox" checked>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- 視圖 3：封面與書本文字設定 -->
       <section id="viewBookSettings" style="display:none;flex-direction:column;gap:20px;">
         <div class="panel">
           <div class="panel-head">
             <div>
-              <h2>封面與書本外觀設定</h2>
+              <h2>封面與書本文字設定</h2>
               <div class="desc">自訂記憶書的封面圖片、背景手寫大標題、頁首標語與作者署名</div>
             </div>
           </div>
@@ -661,7 +965,7 @@
               <div class="form-group">
                 <label for="metaHandTitle">背景手寫大標題</label>
                 <input class="form-control" id="metaHandTitle" type="text" placeholder="My Memory Book">
-                <span class="field-hint">顯示在桌機版牛皮紙背景右上方</span>
+                <span class="field-hint">顯示在桌機版背景右上方（可於背景編輯開關）</span>
               </div>
               <div class="form-group">
                 <label for="metaPageTitle">瀏覽器分頁標題</label>
@@ -691,31 +995,6 @@
               <div class="form-group">
                 <label for="metaFooterRight">頁尾右下版權 / 年份</label>
                 <input class="form-control" id="metaFooterRight" type="text" placeholder="©2026">
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 展示背景材質設定 -->
-        <div class="panel">
-          <div class="panel-head" style="margin-bottom:14px;">
-            <div>
-              <h2>前台桌面背景材質</h2>
-              <div class="desc">可切換內建木紋桌面、復古牛皮紙，或直接點擊／拖曳上傳任意背景圖</div>
-            </div>
-          </div>
-          <div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap;">
-            <div class="bg-preview-box" id="bgDropZone" title="點擊或拖曳圖片更換前台背景">
-              <span class="bg-badge">目前前台背景預覽</span>
-            </div>
-            <div style="display:flex;flex-direction:column;gap:10px;">
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <button class="btn btn-sm" id="btnUseWoodBg" type="button">木紋桌面（預設）</button>
-                <button class="btn btn-sm" id="btnUseKraftBg" type="button">復古牛皮紙</button>
-                <button class="btn btn-sm btn-primary" id="btnUploadBg" type="button">上傳自訂背景圖</button>
-              </div>
-              <div style="font-size:12px;color:var(--muted);">
-                切換或上傳後按右上角「儲存並發佈」，所有手機與電腦的前台背景就會即時同步更新。
               </div>
             </div>
           </div>
@@ -810,7 +1089,11 @@
     const optLayoutSingle = document.getElementById("optLayoutSingle");
     const coverDropZone = document.getElementById("coverDropZone");
     const coverHintPreview = document.getElementById("coverHintPreview");
-    const bgDropZone = document.getElementById("bgDropZone");
+    const liveStagePreview = document.getElementById("liveStagePreview");
+    const liveBgLayer = document.getElementById("liveBgLayer");
+    const liveBgOverlay = document.getElementById("liveBgOverlay");
+    const liveHandTitle = document.getElementById("liveHandTitle");
+    const liveMiniBook = document.getElementById("liveMiniBook");
 
     const fileSinglePicker = document.getElementById("fileSinglePicker");
     const fileBulkPicker = document.getElementById("fileBulkPicker");
@@ -1002,18 +1285,26 @@
       });
     }
 
-    // ===== 分頁切換 =====
+    // ===== 分頁切換（跨頁管理 / 背景編輯 / 封面文字）=====
     function switchTab(tab) {
       activeTab = tab;
       document.getElementById("tabSpreads").classList.toggle("active", tab === "spreads");
+      document.getElementById("tabBackground").classList.toggle("active", tab === "background");
       document.getElementById("tabSettings").classList.toggle("active", tab === "settings");
+
       document.getElementById("sidebarSpreads").style.display = tab === "spreads" ? "flex" : "none";
+      document.getElementById("sidebarBackground").style.display = tab === "background" ? "block" : "none";
       document.getElementById("sidebarSettings").style.display = tab === "settings" ? "block" : "none";
+
       document.getElementById("viewSpreadEditor").style.display = tab === "spreads" ? "flex" : "none";
+      document.getElementById("viewBackgroundEditor").style.display = tab === "background" ? "flex" : "none";
       document.getElementById("viewBookSettings").style.display = tab === "settings" ? "flex" : "none";
+
+      if (tab === "background") renderBackgroundEditor();
       if (tab === "settings") renderBookSettings();
     }
     document.getElementById("tabSpreads").addEventListener("click", () => switchTab("spreads"));
+    document.getElementById("tabBackground").addEventListener("click", () => switchTab("background"));
     document.getElementById("tabSettings").addEventListener("click", () => switchTab("settings"));
 
     // ===== 渲染左側跨頁縮圖清單 =====
@@ -1233,12 +1524,128 @@
       document.getElementById("metaFooterRight").value = m.footerRight || "";
       coverHintPreview.textContent = m.coverHint || "click to open";
       coverDropZone.style.backgroundImage = `url("${m.coverImg || MemoryBookStore.DEFAULT_META.coverImg}")`;
-      bgDropZone.style.backgroundImage = `url("${m.bgImg || MemoryBookStore.DEFAULT_META.bgImg}")`;
+    }
+
+    /** 判斷色碼偏亮與否（用來讓即時預覽文字陰影與前台一致） */
+    function isLightColor(hex) {
+      const m = String(hex || "").trim().match(/^#?([0-9a-f]{6})$/i);
+      if (!m) return false;
+      const n = parseInt(m[1], 16);
+      return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) > 155;
+    }
+
+    // ===== 渲染獨立「背景編輯」介面與即時預覽舞台 =====
+    function renderBackgroundEditor() {
+      const def = MemoryBookStore.DEFAULT_META;
+      const m = book.meta;
+      const bgType = m.bgType || "image";
+      const bgColor = m.bgColor || def.bgColor;
+      const bgFit = m.bgFit || "cover";
+      const bgBlur = Number(m.bgBlur) || 0;
+      const bgBrightness = Number(m.bgBrightness ?? 100);
+      const gradFrom = m.bgGradFrom || def.bgGradFrom;
+      const gradTo = m.bgGradTo || def.bgGradTo;
+      const gradAngle = Number.isFinite(Number(m.bgGradAngle)) ? Number(m.bgGradAngle) : def.bgGradAngle;
+      const overlayColor = m.bgOverlayColor || def.bgOverlayColor;
+      const overlayOpacity = Number(m.bgOverlayOpacity) || 0;
+      const textColor = m.textColor || def.textColor;
+      const showHandTitle = m.showHandTitle !== false;
+
+      // 切換背景類型分頁與面板顯示
+      document.querySelectorAll("[data-bg-type]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.bgType === bgType);
+      });
+      document.getElementById("bgPanelImage").style.display = bgType === "image" ? "block" : "none";
+      document.getElementById("bgPanelColor").style.display = bgType === "color" ? "block" : "none";
+      document.getElementById("bgPanelGradient").style.display = bgType === "gradient" ? "block" : "none";
+
+      // 同步表單數值
+      document.getElementById("selectBgFit").value = bgFit;
+      document.getElementById("rangeBgBlur").value = bgBlur;
+      document.getElementById("valBgBlur").textContent = `${bgBlur} px`;
+      document.getElementById("rangeBgBrightness").value = bgBrightness;
+      document.getElementById("valBgBrightness").textContent = `${bgBrightness}%`;
+
+      document.getElementById("inputBgColor").value = bgColor;
+      document.getElementById("labelBgColorHex").textContent = bgColor.toUpperCase();
+      document.getElementById("inputGradFrom").value = gradFrom;
+      document.getElementById("inputGradTo").value = gradTo;
+      document.getElementById("rangeGradAngle").value = gradAngle;
+      document.getElementById("valGradAngle").textContent = `${gradAngle}°`;
+
+      document.getElementById("inputOverlayColor").value = overlayColor;
+      document.getElementById("rangeOverlayOpacity").value = overlayOpacity;
+      document.getElementById("valOverlayOpacity").textContent = `${overlayOpacity}%`;
+      document.getElementById("inputTextColor").value = textColor;
+      document.getElementById("toggleShowHandTitle").checked = showHandTitle;
+
+      // 更新即時迷你前台預覽
+      if (bgType === "color") {
+        liveBgLayer.style.backgroundImage = "none";
+        liveBgLayer.style.backgroundColor = bgColor;
+        liveBgLayer.style.backgroundRepeat = "no-repeat";
+        liveBgLayer.style.backgroundSize = "cover";
+        liveBgLayer.style.filter = "none";
+      } else if (bgType === "gradient") {
+        liveBgLayer.style.backgroundColor = gradFrom;
+        liveBgLayer.style.backgroundImage = `linear-gradient(${gradAngle}deg, ${gradFrom} 0%, ${gradTo} 100%)`;
+        liveBgLayer.style.backgroundRepeat = "no-repeat";
+        liveBgLayer.style.backgroundSize = "cover";
+        liveBgLayer.style.filter = "none";
+      } else {
+        const bgSrc = m.bgImg || def.bgImg;
+        liveBgLayer.style.backgroundColor = bgColor;
+        liveBgLayer.style.backgroundImage = `url("${bgSrc}")`;
+        liveBgLayer.style.backgroundPosition = "center center";
+        if (bgFit === "repeat") {
+          liveBgLayer.style.backgroundRepeat = "repeat";
+          liveBgLayer.style.backgroundSize = "180px auto";
+        } else if (bgFit === "contain") {
+          liveBgLayer.style.backgroundRepeat = "no-repeat";
+          liveBgLayer.style.backgroundSize = "contain";
+        } else {
+          liveBgLayer.style.backgroundRepeat = "no-repeat";
+          liveBgLayer.style.backgroundSize = "cover";
+        }
+        liveBgLayer.style.filter = `blur(${Math.round(bgBlur * 0.6)}px) brightness(${bgBrightness}%)`;
+      }
+
+      liveBgOverlay.style.backgroundColor = overlayColor;
+      liveBgOverlay.style.opacity = String(overlayOpacity / 100);
+
+      const shadow = isLightColor(textColor) ? "0 1px 4px rgba(0,0,0,.45)" : "0 1px 0 rgba(255,255,255,.35)";
+      document.getElementById("liveTopbar").style.color = textColor;
+      document.getElementById("liveTopbar").style.textShadow = shadow;
+      document.getElementById("liveFooter").style.color = textColor;
+      document.getElementById("liveFooter").style.textShadow = shadow;
+      liveHandTitle.style.color = textColor;
+      liveHandTitle.style.textShadow = shadow;
+      liveHandTitle.style.display = showHandTitle ? "block" : "none";
+      liveHandTitle.textContent = m.handTitle || def.handTitle;
+
+      document.getElementById("liveTopLeft").textContent = m.topLeft || "";
+      document.getElementById("liveTopCenter").textContent = m.topCenter || "";
+      document.getElementById("liveTopRight").textContent = m.topRight || "";
+      document.getElementById("liveFooterLeft").textContent = m.footerLeft || "";
+      document.getElementById("liveFooterRight").textContent = m.footerRight || "";
+
+      // 用目前選中的跨頁當迷你預覽書本內容，超有臨場感
+      const { left, right } = getSpreadPair(Math.min(selectedSpread, spreadCount() - 1));
+      if (left && left.layout === "double" && left.spanImg) {
+        liveMiniBook.innerHTML = `<img src="${left.spanImg}" alt="">`;
+      } else if (left && (left.img || (right && right.img))) {
+        liveMiniBook.innerHTML =
+          `<div style="flex:1;height:100%;overflow:hidden;">${left.img ? `<img src="${left.img}" alt="">` : ""}</div>` +
+          `<div style="flex:1;height:100%;overflow:hidden;">${right && right.img ? `<img src="${right.img}" alt="">` : ""}</div>`;
+      } else {
+        liveMiniBook.innerHTML = "";
+      }
     }
 
     function renderAll() {
       renderSpreadList();
       renderSpreadEditor();
+      if (activeTab === "background") renderBackgroundEditor();
       if (activeTab === "settings") renderBookSettings();
       updateSavedTimestamp();
     }
@@ -1363,24 +1770,162 @@
       showToast("已恢復預設封面圖");
     });
 
-    // ===== 前台桌面背景材質切換與上傳 =====
+    // ===== 前台桌面背景編輯器事件綁定 =====
     function handleBgUploaded(u) {
+      book.meta.bgType = "image";
       book.meta.bgImg = u.url;
     }
-    bgDropZone.addEventListener("click", () => pickImage(handleBgUploaded, "bg"));
+    liveStagePreview.addEventListener("click", () => pickImage(handleBgUploaded, "bg"));
     document.getElementById("btnUploadBg").addEventListener("click", () => pickImage(handleBgUploaded, "bg"));
-    bindImageDrop(bgDropZone, handleBgUploaded, "bg");
+    bindImageDrop(liveStagePreview, handleBgUploaded, "bg");
+
+    document.querySelectorAll("[data-bg-type]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        book.meta.bgType = btn.dataset.bgType;
+        markDirty(true);
+        renderBackgroundEditor();
+      });
+    });
+
     document.getElementById("btnUseWoodBg").addEventListener("click", () => {
+      book.meta.bgType = "image";
       book.meta.bgImg = "assets/ui/wood-bg.jpg";
+      book.meta.bgFit = "cover";
       markDirty(true);
-      renderBookSettings();
-      showToast("已切換為木紋桌面背景（記得按儲存並發佈）");
+      renderBackgroundEditor();
+      showToast("已切換為淺橡木紋背景（記得按儲存並發佈）");
     });
     document.getElementById("btnUseKraftBg").addEventListener("click", () => {
+      book.meta.bgType = "image";
       book.meta.bgImg = "assets/ui/kraft-bg.jpg";
+      book.meta.bgFit = "cover";
       markDirty(true);
-      renderBookSettings();
+      renderBackgroundEditor();
       showToast("已切換為復古牛皮紙背景（記得按儲存並發佈）");
+    });
+
+    document.getElementById("selectBgFit").addEventListener("change", (e) => {
+      book.meta.bgFit = e.target.value;
+      markDirty(true);
+      renderBackgroundEditor();
+    });
+    document.getElementById("rangeBgBlur").addEventListener("input", (e) => {
+      book.meta.bgBlur = Number(e.target.value);
+      markDirty(true);
+      renderBackgroundEditor();
+    });
+    document.getElementById("rangeBgBrightness").addEventListener("input", (e) => {
+      book.meta.bgBrightness = Number(e.target.value);
+      markDirty(true);
+      renderBackgroundEditor();
+    });
+
+    document.getElementById("inputBgColor").addEventListener("input", (e) => {
+      book.meta.bgType = "color";
+      book.meta.bgColor = e.target.value;
+      markDirty(true);
+      renderBackgroundEditor();
+    });
+    document.querySelectorAll("[data-solid]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const hex = btn.dataset.solid;
+        book.meta.bgType = "color";
+        book.meta.bgColor = hex;
+        // 選深色色票時貼心自動搭淺色文字，反之亦然
+        book.meta.textColor = isLightColor(hex) ? "#3a2f22" : "#f7f3eb";
+        markDirty(true);
+        renderBackgroundEditor();
+      });
+    });
+
+    document.getElementById("inputGradFrom").addEventListener("input", (e) => {
+      book.meta.bgType = "gradient";
+      book.meta.bgGradFrom = e.target.value;
+      markDirty(true);
+      renderBackgroundEditor();
+    });
+    document.getElementById("inputGradTo").addEventListener("input", (e) => {
+      book.meta.bgType = "gradient";
+      book.meta.bgGradTo = e.target.value;
+      markDirty(true);
+      renderBackgroundEditor();
+    });
+    document.getElementById("rangeGradAngle").addEventListener("input", (e) => {
+      book.meta.bgGradAngle = Number(e.target.value);
+      markDirty(true);
+      renderBackgroundEditor();
+    });
+    document.querySelectorAll("[data-grad]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const [from, to, angle, text] = btn.dataset.grad.split(",");
+        book.meta.bgType = "gradient";
+        book.meta.bgGradFrom = from;
+        book.meta.bgGradTo = to;
+        book.meta.bgGradAngle = Number(angle);
+        if (text) book.meta.textColor = text;
+        markDirty(true);
+        renderBackgroundEditor();
+      });
+    });
+
+    document.getElementById("inputOverlayColor").addEventListener("input", (e) => {
+      book.meta.bgOverlayColor = e.target.value;
+      markDirty(true);
+      renderBackgroundEditor();
+    });
+    document.querySelectorAll("[data-overlay]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        book.meta.bgOverlayColor = btn.dataset.overlay;
+        if (!book.meta.bgOverlayOpacity) book.meta.bgOverlayOpacity = 20;
+        markDirty(true);
+        renderBackgroundEditor();
+      });
+    });
+    document.getElementById("rangeOverlayOpacity").addEventListener("input", (e) => {
+      book.meta.bgOverlayOpacity = Number(e.target.value);
+      markDirty(true);
+      renderBackgroundEditor();
+    });
+
+    document.getElementById("inputTextColor").addEventListener("input", (e) => {
+      book.meta.textColor = e.target.value;
+      markDirty(true);
+      renderBackgroundEditor();
+    });
+    document.querySelectorAll("[data-text-color]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        book.meta.textColor = btn.dataset.textColor;
+        markDirty(true);
+        renderBackgroundEditor();
+      });
+    });
+
+    document.getElementById("toggleShowHandTitle").addEventListener("change", (e) => {
+      book.meta.showHandTitle = e.target.checked;
+      markDirty(true);
+      renderBackgroundEditor();
+    });
+
+    document.getElementById("btnResetBgAll").addEventListener("click", () => {
+      const def = MemoryBookStore.DEFAULT_META;
+      Object.assign(book.meta, {
+        bgType: def.bgType,
+        bgImg: def.bgImg,
+        bgFit: def.bgFit,
+        bgColor: def.bgColor,
+        bgGradFrom: def.bgGradFrom,
+        bgGradTo: def.bgGradTo,
+        bgGradAngle: def.bgGradAngle,
+        bgBlur: def.bgBlur,
+        bgBrightness: def.bgBrightness,
+        bgOverlayColor: def.bgOverlayColor,
+        bgOverlayOpacity: def.bgOverlayOpacity,
+        textColor: def.textColor,
+        showHandTitle: def.showHandTitle,
+      });
+      markDirty(true);
+      renderBackgroundEditor();
+      showToast("已恢復預設淺橡木紋背景");
     });
 
     const metaFieldBindings = [

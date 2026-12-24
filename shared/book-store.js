@@ -27,6 +27,19 @@
     coverHint: "click to open",
     coverImg: "assets/ui/default-cover.png",
     bgImg: "assets/ui/wood-bg.jpg",
+    // 背景進階編輯設定（完全向下相容既有雲端資料）
+    bgType: "image",          // "image" | "color" | "gradient"
+    bgFit: "cover",           // "cover" | "contain" | "repeat"
+    bgColor: "#dfd0b8",
+    bgGradFrom: "#f2e7d5",
+    bgGradTo: "#cbb494",
+    bgGradAngle: 155,
+    bgBlur: 0,                // 0 ~ 20 (px)
+    bgBrightness: 100,        // 40 ~ 130 (%)
+    bgOverlayColor: "#241c14",
+    bgOverlayOpacity: 0,      // 0 ~ 70 (%)
+    textColor: "#3a2f22",     // 頁首、頁尾、頁碼與手寫大標題顏色
+    showHandTitle: true,
     defaultStampImg: "assets/ui/default-stamp.jpg",
   };
 

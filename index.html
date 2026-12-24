@@ -26,10 +26,22 @@
   body{
     min-height:100vh;
     font-family:"Helvetica Neue","Arial","PingFang TC","Microsoft JhengHei","PingFang SC",sans-serif;
-    color:#3a2f22;
-    background:#dfd0b8 url("assets/ui/wood-bg.jpg") center center / cover no-repeat fixed;
+    color:var(--chrome-color, #3a2f22);
+    background:#dfd0b8;
     overflow-x:hidden;
     display:flex; flex-direction:column;
+  }
+
+  /* ===== 可編輯背景圖層與氛圍遮罩 ===== */
+  .bg-layer{
+    position:fixed; inset:-28px; z-index:-3; pointer-events:none;
+    background:#dfd0b8 url("assets/ui/wood-bg.jpg") center center / cover no-repeat;
+    transition:filter .25s ease;
+  }
+  .bg-overlay{
+    position:fixed; inset:0; z-index:-2; pointer-events:none;
+    background:#241c14; opacity:0;
+    transition:opacity .25s ease, background-color .25s ease;
   }
 
   /* ===== 復古郵票書籤（夾於書頁右側後方）===== */
@@ -81,18 +93,19 @@
     position:fixed; right:236px; top:59px; z-index:-1; pointer-events:none; opacity:.70;
     width:749px; text-align:right; line-height:1.05;
     font-family:"Bradley Hand","Marker Felt","Noteworthy","Comic Sans MS",cursive;
-    font-weight:700; font-size:108px; color:#4a3b2c;
+    font-weight:700; font-size:108px; color:var(--chrome-color, #4a3b2c);
     transform:rotate(-4deg); transform-origin:top right;
-    text-shadow:0 1px 0 rgba(255,255,255,.35);
+    text-shadow:var(--chrome-shadow, 0 1px 0 rgba(255,255,255,.35));
     word-break:break-word;
   }
+  .hand-title.hidden{ display:none !important; }
 
   /* ===== 頂部導覽文字 ===== */
   .topbar{
     display:flex; justify-content:space-between; align-items:center;
     padding:26px 40px; font-size:15px; letter-spacing:.12em; font-weight:500;
-    position:relative; color:#3a2f22;
-    text-shadow:0 1px 0 rgba(255,255,255,.35);
+    position:relative; color:var(--chrome-color, #3a2f22);
+    text-shadow:var(--chrome-shadow, 0 1px 0 rgba(255,255,255,.35));
   }
   .topbar .center{ position:absolute; left:50%; transform:translateX(-50%); }
 
@@ -258,13 +271,15 @@
   /* ===== 頁碼與頁尾 ===== */
   .indicator{
     position:fixed; bottom:30px; left:50%; transform:translateX(-50%);
-    font-size:12px; letter-spacing:.18em; color:rgba(58,47,34,.75);
-    pointer-events:none;
+    font-size:12px; letter-spacing:.18em; color:var(--chrome-color, #3a2f22);
+    opacity:.82; pointer-events:none;
+    text-shadow:var(--chrome-shadow, 0 1px 0 rgba(255,255,255,.35));
   }
   .footer{
     display:flex; justify-content:space-between; align-items:flex-end;
     padding:0 40px 30px; font-size:13px; letter-spacing:.1em; line-height:1.5;
-    color:#3a2f22; text-shadow:0 1px 0 rgba(255,255,255,.35);
+    color:var(--chrome-color, #3a2f22);
+    text-shadow:var(--chrome-shadow, 0 1px 0 rgba(255,255,255,.35));
   }
   .footer .right{ font-weight:600; }
 
@@ -344,6 +359,8 @@
 </style>
 </head>
 <body class="v2 closed">
+  <div class="bg-layer" id="bgLayer" aria-hidden="true"></div>
+  <div class="bg-overlay" id="bgOverlay" aria-hidden="true"></div>
   <div class="hand-title" id="handTitle">My Memory Book</div>
 
   <div class="topbar">
@@ -475,9 +492,76 @@
       cover.style.backgroundPosition = "center";
       cover.style.backgroundRepeat = "no-repeat";
 
-      // 套用展示背景底圖（預設為木紋桌面，亦可於後臺自訂切換）
-      const bgSrc = m.bgImg || MemoryBookStore.DEFAULT_META.bgImg;
-      document.body.style.backgroundImage = `url("${bgSrc}")`;
+      // 套用完整背景樣式（支援圖片 / 純色 / 漸層 + 填滿方式 + 模糊 / 亮度 / 遮罩 / 前景文字色）
+      applyBackgroundStyle(m);
+    }
+
+    /** 判斷十六進位色碼是否偏向淺色，用來自動切換最舒適的文字陰影 */
+    function isLightHex(hex) {
+      const m = String(hex || "").trim().match(/^#?([0-9a-f]{6})$/i);
+      if (!m) return false;
+      const n = parseInt(m[1], 16);
+      const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+      return (0.299 * r + 0.587 * g + 0.114 * b) > 155;
+    }
+
+    function applyBackgroundStyle(m) {
+      const bgLayer = document.getElementById("bgLayer");
+      const bgOverlay = document.getElementById("bgOverlay");
+      const handTitleEl = document.getElementById("handTitle");
+      const def = MemoryBookStore.DEFAULT_META;
+
+      const bgType = m.bgType || "image";
+      const bgColor = m.bgColor || def.bgColor;
+      const blur = Math.max(0, Math.min(20, Number(m.bgBlur) || 0));
+      const brightness = Math.max(40, Math.min(130, Number(m.bgBrightness ?? 100)));
+
+      if (bgType === "color") {
+        bgLayer.style.backgroundImage = "none";
+        bgLayer.style.backgroundColor = bgColor;
+        bgLayer.style.backgroundRepeat = "no-repeat";
+        bgLayer.style.backgroundSize = "cover";
+        bgLayer.style.filter = "none";
+      } else if (bgType === "gradient") {
+        const angle = Number.isFinite(Number(m.bgGradAngle)) ? Number(m.bgGradAngle) : def.bgGradAngle;
+        const from = m.bgGradFrom || def.bgGradFrom;
+        const to = m.bgGradTo || def.bgGradTo;
+        bgLayer.style.backgroundColor = from;
+        bgLayer.style.backgroundImage = `linear-gradient(${angle}deg, ${from} 0%, ${to} 100%)`;
+        bgLayer.style.backgroundRepeat = "no-repeat";
+        bgLayer.style.backgroundSize = "cover";
+        bgLayer.style.filter = "none";
+      } else {
+        const bgSrc = m.bgImg || def.bgImg;
+        const fit = m.bgFit || "cover";
+        bgLayer.style.backgroundColor = bgColor;
+        bgLayer.style.backgroundImage = `url("${bgSrc}")`;
+        bgLayer.style.backgroundPosition = "center center";
+        if (fit === "repeat") {
+          bgLayer.style.backgroundRepeat = "repeat";
+          bgLayer.style.backgroundSize = "auto";
+        } else if (fit === "contain") {
+          bgLayer.style.backgroundRepeat = "no-repeat";
+          bgLayer.style.backgroundSize = "contain";
+        } else {
+          bgLayer.style.backgroundRepeat = "no-repeat";
+          bgLayer.style.backgroundSize = "cover";
+        }
+        bgLayer.style.filter = `blur(${blur}px) brightness(${brightness}%)`;
+      }
+
+      const overlayOpacity = Math.max(0, Math.min(70, Number(m.bgOverlayOpacity) || 0)) / 100;
+      bgOverlay.style.backgroundColor = m.bgOverlayColor || def.bgOverlayColor;
+      bgOverlay.style.opacity = String(overlayOpacity);
+
+      // 前景文字顏色與手寫大標題開關
+      const textColor = m.textColor || def.textColor;
+      document.documentElement.style.setProperty("--chrome-color", textColor);
+      document.documentElement.style.setProperty(
+        "--chrome-shadow",
+        isLightHex(textColor) ? "0 1px 6px rgba(0,0,0,.45)" : "0 1px 0 rgba(255,255,255,.35)"
+      );
+      handTitleEl.classList.toggle("hidden", m.showHandTitle === false);
     }
 
     /** 跨頁圖片精準裁切（將一張大圖無縫分為左頁與右頁） */
