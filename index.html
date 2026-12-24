@@ -17,8 +17,9 @@
     --ink:#1b1b1f;
     --flip:1.2s;
     --flip-ease:cubic-bezier(.45,.05,.25,1);
-    /* 響應式書本等比縮放（由 JS 依視窗大小即時計算，永遠置中） */
+    /* 響應式書本等比縮放與光學置中微調（由 JS 依視窗大小即時計算） */
     --book-scale:1;
+    --book-ty:-12px;
     --book-scale-stamp:0.86;
     --book-shift-stamp:-230px;
   }
@@ -99,35 +100,36 @@
   }
   .hand-title.hidden{ display:none !important; }
 
-  /* ===== 頂部導覽文字 ===== */
+  /* ===== 頂部導覽文字（固定浮動於最上方，不向下推擠書本中心）===== */
   .topbar{
+    position:fixed; top:0; left:0; right:0; z-index:30; pointer-events:none;
     display:flex; justify-content:space-between; align-items:center;
-    padding:26px 40px; font-size:15px; letter-spacing:.12em; font-weight:500;
-    position:relative; color:var(--chrome-color, #3a2f22);
+    padding:24px 40px; font-size:15px; letter-spacing:.12em; font-weight:500;
+    color:var(--chrome-color, #3a2f22);
     text-shadow:var(--chrome-shadow, 0 1px 0 rgba(255,255,255,.35));
   }
   .topbar .center{ position:absolute; left:50%; transform:translateX(-50%); }
 
   /* ===== 3D 翻頁書舞台（任何視窗尺寸皆水平垂直正置中）===== */
   .wrap{
-    flex:1; min-height:0; width:100%;
+    flex:1; min-height:0; width:100%; height:100%;
     display:flex; align-items:center; justify-content:center;
     padding:0; overflow:visible; position:relative;
   }
   .stage{
     perspective:2800px;
     flex-shrink:0;
-    transform:translate(0px, 0px) scale(var(--book-scale));
+    transform:translate(0px, var(--book-ty)) scale(var(--book-scale));
     transform-origin:center center;
     transition:transform .55s cubic-bezier(.4,0,.2,1);
   }
   /* 書本闔上時僅顯示右半側封面，自動左移半個單頁寬度讓封面也視覺正置中 */
   body.closed:not(.opening) .stage{
-    transform:translateX(calc(var(--leaf-w) * -0.5 * var(--book-scale))) scale(var(--book-scale));
+    transform:translate(calc(var(--leaf-w) * -0.5 * var(--book-scale)), var(--book-ty)) scale(var(--book-scale));
   }
   /* 打開郵票時：書本平滑向左移動（並依視窗寬度微調比例），讓書本＋整張展開郵票一起完美置中不切邊 */
   body.stamp-open:not(.closed):not(.opening) .stage{
-    transform:translateX(var(--book-shift-stamp)) scale(var(--book-scale-stamp));
+    transform:translate(var(--book-shift-stamp), var(--book-ty)) scale(var(--book-scale-stamp));
   }
   .book{
     position:relative;
@@ -288,8 +290,9 @@
     text-shadow:var(--chrome-shadow, 0 1px 0 rgba(255,255,255,.35));
   }
   .footer{
+    position:fixed; bottom:0; left:0; right:0; z-index:30; pointer-events:none;
     display:flex; justify-content:space-between; align-items:flex-end;
-    padding:0 40px 30px; font-size:13px; letter-spacing:.1em; line-height:1.5;
+    padding:0 40px 26px; font-size:13px; letter-spacing:.1em; line-height:1.5;
     color:var(--chrome-color, #3a2f22);
     text-shadow:var(--chrome-shadow, 0 1px 0 rgba(255,255,255,.35));
   }
@@ -1079,10 +1082,14 @@
       const availH = Math.max(200, rect.height || window.innerHeight);
 
       // 1. 平常狀態：書本固定幾何 860x560，寬螢幕多留空間給郵票陰影，小螢幕盡量放大
+      //    因頂部與底部導覽改為固定浮動，上下留出足夠安全呼吸空間（約 720px 等效高度）
       const targetW = availW < 680 ? 910 : 1040;
-      const targetH = 640;
+      const targetH = availH < 560 ? 680 : 720;
       const scale = Math.max(0.25, Math.min(1.06, availW / targetW, availH / targetH));
       document.documentElement.style.setProperty("--book-scale", scale.toFixed(4));
+      // 視覺光學置中補償：微微上提以平衡底部陰影與頁碼，讓肉眼感覺穩穩在畫面正中央
+      const optY = Math.round(-12 * Math.min(1, scale));
+      document.documentElement.style.setProperty("--book-ty", `${optY}px`);
 
       // 2. 郵票展開狀態：書本(0~860) + 展開後郵票(856~1402) 整組總寬約 1402px，中心偏移 271px
       //    自動計算左移距離與安全縮放比例，確保任何螢幕下郵票整張都不會被右邊切掉
