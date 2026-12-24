@@ -253,42 +253,38 @@
     return env.mode === "server" || env.mode === "vercel-blob" || env.mode === "vercel-readonly";
   }
 
-  /** 載入目前發佈中的書本資料 */
+  /** 載入目前發佈中的書本資料（在雲端／伺服器模式下平行請求 health 與 book，減少首次開啟等待時間） */
   async function loadBook() {
-    const env = await detectEnv();
-    if (isCloudOrServerMode(env)) {
-      try {
-        const res = await fetch("/api/book?t=" + Date.now(), { cache: "no-store" });
-        if (res.ok) {
-          const json = await res.json();
-          // 若為 vercel-readonly（尚未建立 Blob），優先檢查本機暫存，否則使用雲端預設
-          if (env.mode === "vercel-readonly") {
-            try {
-              const localDraft = await idbGet(BOOK_KEY);
-              if (localDraft) {
-                return { mode: env.mode, env, data: normalizeBook(localDraft) };
-              }
-            } catch (_) {}
-          }
-          return { mode: env.mode, env, data: normalizeBook(json) };
+    const isHttp = global.location && global.location.protocol !== "file:";
+    if (isHttp) {
+      // 同時發送環境偵測與讀取最新書本，省去一次串行網路延遲
+      const [env, bookJson] = await Promise.all([
+        detectEnv(),
+        fetch("/api/book?t=" + Date.now(), { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
+      ]);
+
+      if (isCloudOrServerMode(env) && bookJson) {
+        if (env.mode === "vercel-readonly") {
+          try {
+            const localDraft = await idbGet(BOOK_KEY);
+            if (localDraft) {
+              return { mode: env.mode, env, data: normalizeBook(localDraft) };
+            }
+          } catch (_) {}
         }
+        return { mode: env.mode, env, data: normalizeBook(bookJson) };
+      }
+
+      // 若無雲端 API，嘗試 IndexedDB 或靜態 book-data.json
+      try {
+        const saved = await idbGet(BOOK_KEY);
+        if (saved) return { mode: env.mode, env, data: normalizeBook(saved) };
       } catch (err) {
-        console.warn("從 API 讀取書本失敗，回退至預設資料：", err);
+        console.warn("讀取本機 IndexedDB 失敗：", err);
       }
-    }
 
-    // 本機模式：優先嘗試讀取 IndexedDB 中後臺儲存的版本
-    try {
-      const saved = await idbGet(BOOK_KEY);
-      if (saved) {
-        return { mode: env.mode, env, data: normalizeBook(saved) };
-      }
-    } catch (err) {
-      console.warn("讀取本機 IndexedDB 失敗：", err);
-    }
-
-    // 其次嘗試 fetch data/book-data.json（靜態 HTTP 託管時可用）
-    if (global.location && global.location.protocol !== "file:") {
       try {
         const res = await fetch("data/book-data.json?t=" + Date.now(), { cache: "no-store" });
         if (res.ok) {
@@ -296,8 +292,18 @@
           return { mode: env.mode, env, data: normalizeBook(json) };
         }
       } catch (_) {}
+
+      return { mode: env.mode, env, data: getEmbeddedDefault() };
     }
 
+    // file:// 純本機離線開啟
+    const env = await detectEnv();
+    try {
+      const saved = await idbGet(BOOK_KEY);
+      if (saved) return { mode: env.mode, env, data: normalizeBook(saved) };
+    } catch (err) {
+      console.warn("讀取本機 IndexedDB 失敗：", err);
+    }
     return { mode: env.mode, env, data: getEmbeddedDefault() };
   }
 

@@ -3,7 +3,16 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>My Memory Book</title>
+<title>Memory Book</title>
+<script>
+  /* 第 0 毫秒預塗上次底色，徹底消除載入前短暫白屏或色差閃爍 */
+  (function(){
+    try{
+      var c = localStorage.getItem("memory-book-boot-bg");
+      if(c) document.documentElement.style.backgroundColor = c;
+    }catch(_){}
+  })();
+</script>
 <style>
   *{ box-sizing:border-box; margin:0; padding:0; }
   /* 防止拖曳翻頁時瀏覽器出現原生拖曳縮圖 */
@@ -28,15 +37,47 @@
     min-height:100vh; min-height:100dvh;
     font-family:"Helvetica Neue","Arial","PingFang TC","Microsoft JhengHei","PingFang SC",sans-serif;
     color:var(--chrome-color, #3a2f22);
-    background:#dfd0b8;
+    background:transparent;
     display:flex; flex-direction:column;
   }
 
-  /* ===== 可編輯背景圖層與氛圍遮罩 ===== */
+  /* ===== 初始載入防閃爍（資料與封面就緒後一次柔順淡入，絕不閃出預設舊樣貌）===== */
+  .bg-layer, .bg-overlay, .hand-title, .topbar, .wrap, .indicator, .footer{
+    transition:opacity .38s ease;
+  }
+  body.booting .bg-layer,
+  body.booting .bg-overlay,
+  body.booting .hand-title,
+  body.booting .topbar,
+  body.booting .wrap,
+  body.booting .indicator,
+  body.booting .footer{
+    opacity:0 !important;
+    pointer-events:none;
+  }
+  .boot-loader{
+    position:fixed; inset:0; z-index:90; pointer-events:none;
+    display:flex; align-items:center; justify-content:center; gap:8px;
+    opacity:0; transition:opacity .25s ease;
+  }
+  body.booting .boot-loader{ opacity:1; }
+  .boot-loader span{
+    width:7px; height:7px; border-radius:50%;
+    background:rgba(90,75,60,.36);
+    animation:bootPulse 1.1s ease-in-out infinite;
+  }
+  .boot-loader span:nth-child(2){ animation-delay:.18s; }
+  .boot-loader span:nth-child(3){ animation-delay:.36s; }
+  @keyframes bootPulse{
+    0%,80%,100%{ opacity:.25; transform:scale(.85); }
+    40%{ opacity:.9; transform:scale(1.15); }
+  }
+
+  /* ===== 可編輯背景圖層與氛圍遮罩（由 JS 動態套用，不預先寫死預設圖）===== */
   .bg-layer{
     position:fixed; inset:-28px; z-index:-3; pointer-events:none;
-    background:#dfd0b8 url("assets/ui/wood-bg.jpg") center center / cover no-repeat;
-    transition:filter .25s ease;
+    background:transparent center center / cover no-repeat;
+    transition:filter .25s ease, opacity .38s ease;
   }
   .bg-overlay{
     position:fixed; inset:0; z-index:-2; pointer-events:none;
@@ -246,11 +287,11 @@
 
   .lift{ position:absolute; top:0; bottom:0; width:var(--leaf-w); z-index:15; pointer-events:none; opacity:0; display:none; }
 
-  /* ===== 閉合書本封面 ===== */
+  /* ===== 閉合書本封面（封面圖由 JS 動態套用，避免先閃舊圖）===== */
   .cover{
     position:absolute; left:50%; top:0; width:var(--leaf-w); height:var(--leaf-h);
     cursor:pointer; z-index:25; display:none; overflow:hidden;
-    background:#f4f2ec url("assets/ui/default-cover.png") center/cover no-repeat;
+    background:#f4f2ec center/cover no-repeat;
     border-radius:6px 30px 30px 6px;
     box-shadow:0 40px 80px rgba(20,20,80,.35), 0 6px 20px rgba(20,20,80,.2);
   }
@@ -340,15 +381,16 @@
   }
 </style>
 </head>
-<body class="v2 closed">
+<body class="v2 closed booting">
+  <div class="boot-loader" aria-hidden="true"><span></span><span></span><span></span></div>
   <div class="bg-layer" id="bgLayer" aria-hidden="true"></div>
   <div class="bg-overlay" id="bgOverlay" aria-hidden="true"></div>
-  <div class="hand-title" id="handTitle">My Memory Book</div>
+  <div class="hand-title" id="handTitle"></div>
 
   <div class="topbar">
-    <span id="topLeft">( MEMORY )</span>
-    <span class="center" id="topCenter">( RECORD )</span>
-    <span id="topRight">( BOOK )</span>
+    <span id="topLeft"></span>
+    <span class="center" id="topCenter"></span>
+    <span id="topRight"></span>
   </div>
 
   <div class="wrap" id="touchStage">
@@ -372,7 +414,7 @@
           <div class="face back"><div class="content"></div><div class="gloss"></div></div>
         </div>
         <div class="cover" id="cover">
-          <div class="cover-tap" id="coverTap">click to open</div>
+          <div class="cover-tap" id="coverTap"></div>
         </div>
       </div>
     </div>
@@ -382,8 +424,8 @@
   <div class="indicator" id="indicator"></div>
 
   <div class="footer">
-    <div id="footerLeft">CREATED BY JAYMEE</div>
-    <div class="right" id="footerRight">©2026</div>
+    <div id="footerLeft"></div>
+    <div class="right" id="footerRight"></div>
   </div>
 
   <div class="sync-toast" id="syncToast">已同步最新發佈內容</div>
@@ -598,6 +640,13 @@
         isLightHex(textColor) ? "0 1px 6px rgba(0,0,0,.45)" : "0 1px 0 rgba(255,255,255,.35)"
       );
       handTitleEl.classList.toggle("hidden", m.showHandTitle === false);
+
+      // 記住本次底色供下次進站第 0 毫秒預塗，消除任何色差閃爍
+      try {
+        const bootBg = bgType === "gradient" ? (m.bgGradFrom || def.bgGradFrom) : bgColor;
+        document.documentElement.style.backgroundColor = bootBg;
+        localStorage.setItem("memory-book-boot-bg", bootBg);
+      } catch (_) {}
     }
 
     /** 跨頁圖片精準裁切（將一張大圖無縫分為左頁與右頁） */
@@ -1039,12 +1088,27 @@
       preloadAll();
       paint();
 
-      // 初次載入時檢查網址是否有指定預覽頁碼（例：index.html?spread=3）
       if (!isReload) {
+        // 等封面與背景圖片解碼就緒（最多等 650ms）再一次淡入畫面，完全杜絕預設舊樣貌閃現
+        const readyPromises = [];
+        if (book.meta && book.meta.coverImg) readyPromises.push(waitDecoded(book.meta.coverImg));
+        if (book.meta && (book.meta.bgType || "image") === "image" && book.meta.bgImg) {
+          readyPromises.push(waitDecoded(book.meta.bgImg));
+        }
+        await Promise.race([
+          Promise.all(readyPromises),
+          new Promise((r) => setTimeout(r, 650)),
+        ]);
+        fitBookToViewport();
+        requestAnimationFrame(() => {
+          document.body.classList.remove("booting");
+        });
+
+        // 初次載入時檢查網址是否有指定預覽頁碼（例：index.html?spread=3）
         const params = new URLSearchParams(window.location.search);
         const target = parseInt(params.get("spread"), 10);
         if (Number.isFinite(target) && target >= 1 && target <= spreadCount()) {
-          setTimeout(() => openBook(target - 1), 220);
+          setTimeout(() => openBook(target - 1), 240);
         }
       } else {
         showSyncToast("已同步後臺最新發佈的記憶書內容");
