@@ -19,6 +19,8 @@
     --flip-ease:cubic-bezier(.45,.05,.25,1);
     /* 響應式書本等比縮放（由 JS 依視窗大小即時計算，永遠置中） */
     --book-scale:1;
+    --book-scale-stamp:0.86;
+    --book-shift-stamp:-230px;
   }
   html,body{ height:100%; height:100dvh; overflow:hidden; }
   body{
@@ -50,8 +52,8 @@
     opacity:0; transition:opacity .5s ease, transform .9s cubic-bezier(.6,.02,.2,1);
   }
   .stampmark.show{ opacity:1; pointer-events:auto; cursor:pointer; }
-  body.v2:not(.closed):not(.opening) .stampmark.show:hover,
-  body.v2:not(.closed):not(.opening) .stampmark.show.out{
+  body.v2:not(.closed):not(.opening) .stampmark.show.out,
+  body.v2.stamp-open:not(.closed):not(.opening) .stampmark.show{
     transform:translateX(150px) rotate(0deg) scale(1.55);
     filter:drop-shadow(0 14px 26px rgba(20,20,50,.28));
   }
@@ -122,6 +124,10 @@
   /* 書本闔上時僅顯示右半側封面，自動左移半個單頁寬度讓封面也視覺正置中 */
   body.closed:not(.opening) .stage{
     transform:translateX(calc(var(--leaf-w) * -0.5 * var(--book-scale))) scale(var(--book-scale));
+  }
+  /* 打開郵票時：書本平滑向左移動（並依視窗寬度微調比例），讓書本＋整張展開郵票一起完美置中不切邊 */
+  body.stamp-open:not(.closed):not(.opening) .stage{
+    transform:translateX(var(--book-shift-stamp)) scale(var(--book-scale-stamp));
   }
   .book{
     position:relative;
@@ -399,9 +405,63 @@
     const cover = document.getElementById("cover");
     const syncToast = document.getElementById("syncToast");
 
-    // 點擊郵票書籤可固定拉出 / 收回
-    stampmark.addEventListener("click", () => {
-      stampmark.classList.toggle("out");
+    // ===== 郵票書籤展開／收回互動（展開時書本平滑左移，讓整張郵票完整展示且防 hover 抖動）=====
+    let stampPinned = false;
+    let stampHover = false;
+    let stampMoveGuardUntil = 0;
+    let stampLeaveTimer = null;
+
+    function syncStampState() {
+      const open = !document.body.classList.contains("closed") && (stampPinned || stampHover);
+      stampmark.classList.toggle("out", open);
+      document.body.classList.toggle("stamp-open", open);
+    }
+
+    function collapseStamp() {
+      stampPinned = false;
+      stampHover = false;
+      clearTimeout(stampLeaveTimer);
+      syncStampState();
+    }
+
+    // 點擊郵票：切換固定展開／收回（電腦與手機皆適用）
+    stampmark.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (document.body.classList.contains("closed") || animating) return;
+      stampPinned = !stampPinned;
+      stampHover = stampPinned;
+      syncStampState();
+    });
+
+    // 滑鼠移入郵票展開；加上短暫防抖保護避免書本左移瞬間導致滑鼠滑出而反覆彈跳
+    stampmark.addEventListener("mouseenter", () => {
+      if (document.body.classList.contains("closed") || animating) return;
+      clearTimeout(stampLeaveTimer);
+      if (!stampHover && !stampPinned) {
+        stampMoveGuardUntil = Date.now() + 650;
+      }
+      stampHover = true;
+      syncStampState();
+    });
+
+    stampmark.addEventListener("mouseleave", (e) => {
+      if (stampPinned) return;
+      clearTimeout(stampLeaveTimer);
+      const waitMs = Math.max(140, stampMoveGuardUntil - Date.now());
+      stampLeaveTimer = setTimeout(() => {
+        // 若防抖期間結束後滑鼠沒有再移回郵票上，才平滑收回
+        if (!stampPinned && !stampmark.matches(":hover")) {
+          stampHover = false;
+          syncStampState();
+        }
+      }, waitMs);
+    });
+
+    // 點擊書本外空白處時，順手收回已展開的郵票
+    document.addEventListener("click", (e) => {
+      if ((stampPinned || stampHover) && !stampmark.contains(e.target)) {
+        collapseStamp();
+      }
     });
 
     function spreadCount() {
@@ -865,7 +925,7 @@
       backFace.classList.toggle("full", bSnap.full);
       showStatic(leafRight, s * 2 + 1);
       leafLeft.style.visibility = "hidden";
-      stampmark.classList.remove("out");
+      collapseStamp();
 
       document.body.classList.remove("opened");
       document.body.classList.add("opening", "closing-book");
@@ -1017,11 +1077,20 @@
       const rect = touchStage.getBoundingClientRect();
       const availW = Math.max(240, rect.width || window.innerWidth);
       const availH = Math.max(200, rect.height || window.innerHeight);
-      // 書本固定幾何 860x560，寬螢幕多留左右空間給郵票書籤與陰影，小螢幕則盡量放大
+
+      // 1. 平常狀態：書本固定幾何 860x560，寬螢幕多留空間給郵票陰影，小螢幕盡量放大
       const targetW = availW < 680 ? 910 : 1040;
       const targetH = 640;
       const scale = Math.max(0.25, Math.min(1.06, availW / targetW, availH / targetH));
       document.documentElement.style.setProperty("--book-scale", scale.toFixed(4));
+
+      // 2. 郵票展開狀態：書本(0~860) + 展開後郵票(856~1402) 整組總寬約 1402px，中心偏移 271px
+      //    自動計算左移距離與安全縮放比例，確保任何螢幕下郵票整張都不會被右邊切掉
+      const stampTotalW = availW < 680 ? 1450 : 1500;
+      const stampScale = Math.max(0.22, Math.min(scale, availW / stampTotalW, availH / targetH));
+      const shiftX = -(271 * stampScale);
+      document.documentElement.style.setProperty("--book-scale-stamp", stampScale.toFixed(4));
+      document.documentElement.style.setProperty("--book-shift-stamp", `${shiftX.toFixed(1)}px`);
     }
     fitBookToViewport();
     window.addEventListener("resize", fitBookToViewport);
