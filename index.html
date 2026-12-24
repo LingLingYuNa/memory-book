@@ -17,18 +17,15 @@
     --ink:#1b1b1f;
     --flip:1.2s;
     --flip-ease:cubic-bezier(.45,.05,.25,1);
-    /* 響應式書本位移與縮放變數 */
+    /* 響應式書本等比縮放（由 JS 依視窗大小即時計算，永遠置中） */
     --book-scale:1;
-    --book-tx:-240px;
-    --book-ty:50px;
   }
-  html,body{ height:100%; }
+  html,body{ height:100%; height:100dvh; overflow:hidden; }
   body{
-    min-height:100vh;
+    min-height:100vh; min-height:100dvh;
     font-family:"Helvetica Neue","Arial","PingFang TC","Microsoft JhengHei","PingFang SC",sans-serif;
     color:var(--chrome-color, #3a2f22);
     background:#dfd0b8;
-    overflow-x:hidden;
     display:flex; flex-direction:column;
   }
 
@@ -109,19 +106,28 @@
   }
   .topbar .center{ position:absolute; left:50%; transform:translateX(-50%); }
 
-  /* ===== 3D 翻頁書舞台 ===== */
-  .wrap{ flex:1; display:flex; align-items:center; justify-content:center; padding:10px 70px 40px; }
+  /* ===== 3D 翻頁書舞台（任何視窗尺寸皆水平垂直正置中）===== */
+  .wrap{
+    flex:1; min-height:0; width:100%;
+    display:flex; align-items:center; justify-content:center;
+    padding:0; overflow:visible; position:relative;
+  }
   .stage{
     perspective:2800px;
-    transform:translate(var(--book-tx),var(--book-ty)) scale(var(--book-scale));
+    flex-shrink:0;
+    transform:translate(0px, 0px) scale(var(--book-scale));
     transform-origin:center center;
-    transition:transform .35s cubic-bezier(.4,0,.2,1);
+    transition:transform .55s cubic-bezier(.4,0,.2,1);
+  }
+  /* 書本闔上時僅顯示右半側封面，自動左移半個單頁寬度讓封面也視覺正置中 */
+  body.closed:not(.opening) .stage{
+    transform:translateX(calc(var(--leaf-w) * -0.5 * var(--book-scale))) scale(var(--book-scale));
   }
   .book{
     position:relative;
     width:calc(var(--leaf-w)*2);
     height:var(--leaf-h);
-    max-width:92vw;
+    max-width:none;
     transform-style:preserve-3d;
   }
 
@@ -293,68 +299,35 @@
   }
   .sync-toast.show{ opacity:1; transform:translate(-50%, 0); }
 
-  /* ===== 響應式等比例縮放 ===== */
-  @media (max-width:1240px){
-    body.v2 .stage{ --book-scale:.92; --book-tx:-224px; --book-ty:46px; }
-  }
+  /* ===== 響應式頁首／頁尾微調（書本縮放與置中交由 fitBookToViewport 精準計算）===== */
   @media (max-width:1080px){
     body.v2 .hand-title{ display:none; }
-    body.v2 .book{ max-width:none; }
-    body.v2 .stage{ --book-scale:.82; --book-tx:0px; --book-ty:16px; }
-    .wrap{ padding:10px 20px 32px; }
-    .topbar{ padding:24px 28px; font-size:14px; }
+    .topbar{ padding:22px 26px; font-size:14px; }
   }
   @media (max-width:880px){
-    body.v2 .stage{ --book-scale:.78; --book-tx:0px; --book-ty:12px; }
-    .wrap{ padding:8px 16px 28px; }
-    .topbar{ padding:20px 20px; font-size:13px; letter-spacing:.08em; }
+    .topbar{ padding:18px 20px; font-size:13px; letter-spacing:.08em; }
     .footer{ padding:0 20px 22px; font-size:12px; }
   }
   @media (max-width:680px){
-    body.v2 .stage{ --book-scale:.70; --book-tx:0px; --book-ty:8px; }
-    .wrap{ padding:6px 12px 24px; }
-    .topbar{ padding:16px 16px; font-size:12px; letter-spacing:.06em; }
+    .topbar{ padding:14px 16px; font-size:12px; letter-spacing:.06em; }
     .footer{ padding:0 16px 18px; font-size:11px; letter-spacing:.06em; }
-    .indicator{ bottom:40px; }
-    .caption-bar{ bottom:64px; font-size:12px; }
-  }
-  @media (max-width:560px){
-    body.v2 .stage{ --book-scale:.60; --book-tx:0px; --book-ty:4px; }
-    .topbar{ padding:14px 12px; font-size:11px; letter-spacing:.05em; }
+    .indicator{ bottom:38px; }
+    .caption-bar{ bottom:62px; font-size:12px; }
   }
   @media (max-width:480px){
-    body.v2 .stage{ --book-scale:.52; --book-tx:0px; --book-ty:2px; }
-    .topbar{ padding:13px 10px; font-size:10.5px; letter-spacing:.04em; }
-    .footer{ padding:0 12px 16px; font-size:10.5px; letter-spacing:.05em; }
-    .indicator{ bottom:34px; font-size:11px; }
-  }
-  @media (max-width:400px){
-    body.v2 .stage{ --book-scale:.44; --book-tx:0px; --book-ty:0px; }
-    .topbar{ font-size:10px; letter-spacing:.03em; padding:12px 8px; }
-  }
-  @media (max-width:360px){
-    body.v2 .stage{ --book-scale:.40; --book-tx:0px; --book-ty:0px; }
-    .topbar{ font-size:9.5px; letter-spacing:.02em; padding:11px 6px; }
-  }
-  @media (max-width:330px){
-    body.v2 .stage{ --book-scale:.36; --book-tx:0px; --book-ty:0px; }
-  }
-  @media (max-height:720px){
-    html,body{ height:100%; overflow:hidden; }
-    .wrap{ min-height:0; overflow:hidden; }
-  }
-  @media (max-height:720px) and (min-width:1080px){
-    body.v2 .stage{ --book-scale:.82; --book-tx:-204px; --book-ty:20px; }
+    .topbar{ padding:12px 10px; font-size:10.5px; letter-spacing:.04em; }
+    .footer{ padding:0 12px 14px; font-size:10.5px; letter-spacing:.05em; }
+    .indicator{ bottom:32px; font-size:11px; }
   }
   @media (max-height:600px){
     body.v2 .hand-title{ display:none; }
-    body.v2 .book{ max-width:none; }
-    body.v2 .stage{ --book-scale:.62; --book-tx:0px; --book-ty:6px; }
+    .topbar{ padding:12px 20px; }
+    .footer{ padding:0 20px 14px; }
   }
   @media (max-height:460px){
-    body.v2 .stage{ --book-scale:.48; --book-tx:0px; --book-ty:2px; }
-    .topbar{ padding:10px 18px; }
-    .footer{ padding:0 18px 10px; }
+    .topbar{ padding:8px 16px; font-size:11px; }
+    .footer{ padding:0 16px 8px; font-size:11px; }
+    .indicator{ bottom:10px; }
   }
 </style>
 </head>
@@ -1038,6 +1011,24 @@
       if (!document.hidden) checkRemoteUpdate();
     });
     setInterval(checkRemoteUpdate, 15000);
+
+    // ===== 全尺寸視窗自適應縮放：確保任何螢幕尺寸下書本皆保持正置中且完整顯示 =====
+    function fitBookToViewport() {
+      const rect = touchStage.getBoundingClientRect();
+      const availW = Math.max(240, rect.width || window.innerWidth);
+      const availH = Math.max(200, rect.height || window.innerHeight);
+      // 書本固定幾何 860x560，寬螢幕多留左右空間給郵票書籤與陰影，小螢幕則盡量放大
+      const targetW = availW < 680 ? 910 : 1040;
+      const targetH = 640;
+      const scale = Math.max(0.25, Math.min(1.06, availW / targetW, availH / targetH));
+      document.documentElement.style.setProperty("--book-scale", scale.toFixed(4));
+    }
+    fitBookToViewport();
+    window.addEventListener("resize", fitBookToViewport);
+    window.addEventListener("orientationchange", () => setTimeout(fitBookToViewport, 120));
+    if (typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(fitBookToViewport).observe(touchStage);
+    }
 
     hydrateBook(false);
   })();
